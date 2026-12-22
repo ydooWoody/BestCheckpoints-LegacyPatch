@@ -1,0 +1,155 @@
+const fs = require("node:fs"), assert = require("node:assert/strict");
+const read = file => fs.readFileSync(__dirname + "/plugin/" + file, "utf8").replaceAll("\r", "");
+const main = read("Main.as"), stm = read("STMCPTimes.as");
+const records = [...stm.matchAll(/^STMRecord\(".*?\/(\d{3}).*?",\{([\d,]+)\}/gm)];
+assert.equal(records.length, 200);
+records.forEach((m,i) => assert.equal(Number(m[1]),i+1));
+const index = require("./stm-times.json");
+for (const [,id,list] of records) {
+  const splits=list.split(",").map(Number);
+  assert(splits.every(t=>t>0));
+  assert.equal(splits.reduce((a,b)=>a+b), id==="009" ? 26316 : index[id],id);
+}
+const times = records[4][2].split(",").map(Number);
+assert.equal(times.reduce((a,b)=>a+b),73910);
+for (const game of ["MP4","TURBO"]) {
+  // Run the race functions with mocked Openplanet objects. Translate the small
+  // AngelScript subset used here, including integer division and handle arrays.
+  let src = main.slice(main.indexOf("void ResetRace"),main.indexOf("CTrackManiaRaceNew @GetPlayground")) +
+    read("Laps.as").split("void WriteLap")[0] + read("Race.as") + stm.slice(stm.indexOf("void UpdateSTM"),stm.indexOf("STMRecord @[] STMRecords"));
+  src=src.replace(/Record@\[\] (\w+);/g,"let $1=[];")
+    .replace(/(?:const )?Record@\[\] &in(?:out)? /g,"")
+    .replaceAll("best.Resize(0)", "best.length=0")
+    .replace(/(\w+Reference) = (\w+Best);/g, "$1 = $2.slice();")
+    .replace(/#if MP4\n([\s\S]*?)#else\n([\s\S]*?)#endif/g,game==="MP4"?"$1":"$2")
+    .replace(/#if TURBO\n([\s\S]*?)#endif/g,game==="TURBO"?"$1":"")
+    .replace(/^(void|int) (\w+)\((.*)\) \{/gm,(_,t,n,args)=>"function "+n+"("+args.replace(/(Record@|int|float) /g,"")+") {")
+    .replace(/\b(int|uint|auto|bool|string|Record) (\w+) =/g,"let $2 =")
+    .replace("Record sample(","let sample = Record(").replaceAll(" = {};"," = [];")
+    .replaceAll(".Length",".length").replaceAll(".InsertLast(",".push(")
+    .replaceAll(" !is null"," != null").replaceAll(" is null"," == null")
+    .replaceAll("Math::Min","Math.min").replaceAll("Math::Max","Math.max")
+    .replaceAll("currCP / lapWidth","Math.floor(currCP / lapWidth)")
+    .replaceAll("CTrackManiaPlayer::ERaceState::Finished","2").replaceAll("Json::Object()","{}")
+    .replaceAll("Text::StripFormatCodes","String").replaceAll("Text::ParseInt","Number")
+    .replaceAll("name[i]", "name.charCodeAt(i)");
+  src=src.replaceAll("cast<CTrackManiaRaceRules>","");
+  const int=Math.trunc,uint=Math.trunc,string=String;
+  const Record=(checkpointId,time,speed,speedAverage)=>({checkpointId,time,speed,speedAverage});
+  let currTimesRec=[],currLapTimesRec=[],lastLapTimesRec=[],bestTimesRec=[],storedBests=[],pbTimesRec=[];
+  let isFinished,lastCpTime,currentLap,currCP,finishRaceTime,activeLapStart,waitForCarReset,resetData,pbTime,numCps,lapWidth,hasFinishedMap,jsonData,currentMap="",jsonFile,numLaps=0,isMultiLap,playerStartTime;
+  let saveWhenCompleted=true,multiLapOverride=true,STMRecordIndex=-1,STMRecords=records;
+  const map={TMObjective_IsLapRace:true,TMObjective_NbLaps:3,MapInfo:{NameForUi:"005",AuthorNickName:"Nadeo"}};
+  const player={RaceState:1,RaceStartTime:100,LapStartTime:100,CurRace:{Checkpoints:[],Time:0},CurLap:{Checkpoints:[]},CurCheckpointRaceTime:-1,CurrentNbLaps:0};
+  player.ScriptAPI=player;
+  let playground=null; const GetPlayground=()=>playground;
+  const GetApp=()=>({Challenge:map,RootMap:map,PlaygroundScript:null}),GetMapId=()=>map.MapInfo.NameForUi,GetPlayer=()=>player,GetPlayerSpeed=()=>200,IsPlayerReady=()=>player.RaceState===1;
+  const speedTracker={Reset(){},CheckpointReset(){},TryAddTime(){},GetAverage(){return 170}};
+  const ReadLap=()=>{};
+  const saves=new Map();
+  const LoadFile=()=>{
+    const file=saves.get(currentMap+":"+numLaps);
+    if(!file)return;
+    ({pbTime,pbTimesRec,storedBests,lapWidth,numCps,hasFinishedMap}=JSON.parse(file));
+  },SaveFile=()=>saves.set(currentMap+":"+numLaps,JSON.stringify({pbTime,pbTimesRec,storedBests,lapWidth,numCps,hasFinishedMap}));
+  eval(src + `
+    Update(0);
+    if(game==="TURBO")assert.equal(STMRecordIndex,4);
+    let elapsed=0;
+    for (let i=0;i<times.length;i++) {
+      elapsed+=times[i];
+      player.CurCheckpointRaceTime=elapsed;
+      player.CurRace.Checkpoints.push(elapsed);
+      player.CurrentNbLaps=Math.floor((i+1)/4);
+      player.CurCheckpointLapTime=elapsed-times.slice(0,Math.floor(i/4)*4).reduce((a,b)=>a+b,0);
+      if (i===11) player.RaceState=2;
+      if (i===1) continue;
+      Update(0);Update(0);
+      assert.equal(currCP,i+1);
+      assert.equal(currentLap,Math.min(2,player.CurrentNbLaps));
+    }
+    assert.equal(lapWidth,4);
+    assert.equal(LapSum(openingBest,0,4),28536);
+    assert.equal(LapSum(runningBest,0,4),22642);
+    assert.equal(LapSum(runningReference,0,4),22732);
+    assert.deepEqual(runningReference.map(r=>r.time),times.slice(4,8));
+    assert.equal(pbTime,73910);
+    assert.deepEqual(pbTimesRec.map(r=>r.time),times);
+    assert.equal(lastLapTimesRec[8].time,times[4]);
+    assert.equal(OptimalTime(),28536+2*(5250+6140+5238+6014));
+    multiLapOverride=false;BuildBestView();RefreshLap();assert.equal(OptimalTime(),73910);
+    multiLapOverride=true;BuildBestView();
+    player.RaceState=0;Update(0);
+    player.RaceState=1;player.CurCheckpointRaceTime=0;player.CurrentNbLaps=0;
+    player.CurRace.Checkpoints=[];Update(0);
+    assert.equal(currCP,0);assert.equal(currentLap,0);
+    player.CurCheckpointRaceTime=9000;Update(0);
+    assert.equal(currCP,1);
+    map.MapInfo.NameForUi="011";map.TMObjective_IsLapRace=false;player.CurCheckpointRaceTime=-1;
+    Update(0);assert.equal(numLaps,1);assert.equal(lapWidth,0);
+    player.CurCheckpointRaceTime=5000;Update(0);player.RaceState=2;Update(0);
+    assert.equal(pbTime,5000);assert.equal(OptimalTime(),5000);
+    if(game==="TURBO") assert.equal(STMRecordIndex,10);
+    {
+      map.MapInfo.NameForUi="005";map.TMObjective_IsLapRace=true;map.MapInfo.AuthorNickName="";Update(0);
+      assert.equal(LapSum(openingBest,0,4),28536);
+      assert.equal(LapSum(runningBest,0,4),22642);
+      assert.equal(OptimalTime(),73820);assert.equal(pbTime,73910);
+      assert.deepEqual(pbTimesRec.map(r=>r.time),times);
+      if(game==="TURBO") assert.equal(STMRecordIndex,-1);
+      map.MapInfo.AuthorNickName="Nadeo";Update(0);
+      if(game==="TURBO") assert.equal(STMRecordIndex,4);
+    }
+    map.TMObjective_IsLapRace=false; playground={LapCount:4}; Update(0);
+    assert.equal(numLaps,4);assert.equal(isMultiLap,true);
+    map.TMObjective_IsLapRace=true;playground=null;
+    for(const count of [2,3,5]) {
+      map.MapInfo.NameForUi="test-"+count; map.TMObjective_NbLaps=count;
+      player.RaceState=1;player.CurrentNbLaps=0;player.CurRace.Checkpoints=[];
+      player.CurCheckpointRaceTime=-1;player.LapStartTime=100;Update(0);
+      for(let i=0;i<count;i++) {
+        player.CurCheckpointRaceTime=10000+i*7000;
+        player.CurCheckpointLapTime=i===0?10000:7000;
+        player.LapStartTime=100+player.CurCheckpointRaceTime;
+        if(i===count-1)player.RaceState=2;
+        Update(0);
+        player.CurrentNbLaps=i+1;Update(0);
+        assert.equal(lapWidth,1);
+      }
+      assert.equal(OptimalTime(),10000+7000*(count-1));
+      assert.equal(pbTime,OptimalTime());
+    }
+    for(const [,track,list] of records) {
+      const raw=list.split(",").map(Number);
+      const n=Number(track)%5===0 && raw.length%3===0 ? 3 : 1;
+      const width=raw.length/n;
+      map.MapInfo.NameForUi="verify"+track; map.TMObjective_NbLaps=n;
+      player.RaceState=1;player.RaceStartTime+=100000;player.CurrentNbLaps=0;
+      player.CurRace.Checkpoints=[];player.CurCheckpointRaceTime=-1;
+      player.LapStartTime=player.RaceStartTime;Update(0);
+      let total=0;
+      for(let j=0;j<raw.length;j++){
+        total+=raw[j];player.CurRace.Checkpoints.push(total);
+        player.CurCheckpointRaceTime=total;
+        player.CurCheckpointLapTime=total+player.RaceStartTime-player.LapStartTime;
+        if((j+1)%width===0){
+          player.CurrentNbLaps++;
+          player.LapStartTime=player.RaceStartTime+total;
+        }
+        if(j+1===raw.length)player.RaceState=2;
+        Update(0);
+        assert.equal(currCP,j+1);
+      }
+      assert.equal(pbTime,total,track);
+      assert.deepEqual(pbTimesRec.map(r=>r.time),raw);
+      const expected=raw.slice(0,width).reduce((sum,x,j)=>sum+x+(n===1?0:2*Math.min(raw[width+j],raw[2*width+j])),0);
+      assert.equal(OptimalTime(),expected,track);
+      if(n===3) {
+        const sum=a=>a.reduce((acc,t)=>acc+t,0);
+        assert.equal(LapSum(openingBest,0,width),sum(raw.slice(0,width)));
+        assert.equal(LapSum(runningBest,0,width),Math.min(sum(raw.slice(width,2*width)),sum(raw.slice(2*width))));
+      }
+    }
+  `);
+  console.log(game,"passed");
+}
