@@ -106,6 +106,7 @@ int lapWidth = 0;
 int activeLapStart = 0;
 UI::Font @compactFont;
 bool compact = false;
+bool lastPooling = true;
 
 void DebugText(const string &in text) {
   if (enableLogging) {
@@ -113,7 +114,7 @@ void DebugText(const string &in text) {
   }
 }
 
-void Main() { LoadFont(); }
+void Main() { lastPooling = multiLapOverride; LoadFont(); }
 void OnDestroyed() { UpdateSaveBestData(); }
 
 void ResetRace() {
@@ -259,13 +260,8 @@ string GetMapId() {
 }
 
 int CalculateEstimatedTime() {
-  Record @[] estCompTimes;
-
-  if (estimatedTimeUseOptimal) {
-    estCompTimes = bestTimesRec;
-  } else {
-    estCompTimes = pbTimesRec;
-  }
+  Record@[]@ estCompTimes = bestTimesRec;
+  if (!estimatedTimeUseOptimal) @estCompTimes = pbTimesRec;
 
   if (int(estCompTimes.Length) != numCps) {
     return 0;
@@ -444,6 +440,25 @@ void SaveFile() {
   Json::ToFile(jsonFile, jsonData);
 }
 
+// During a device resize TM2 can report multiple transient sizes, including
+// zero. Leave race updates alone and wait for a stable viewport to draw.
+int viewportW = 0;
+int viewportH = 0;
+uint64 resumeHudAt = 0;
+
+bool ViewportReady(int w, int h, uint64 now) {
+  if (w < 1 || h < 1) {
+    resumeHudAt = now + 150;
+    return false;
+  }
+  if (viewportW != w || viewportH != h) {
+    if (viewportW > 0) resumeHudAt = now + 150;
+    viewportW = w;
+    viewportH = h;
+  }
+  return now >= resumeHudAt;
+}
+
 void OnSettingsChanged() {
   if (resetMapData) {
     DebugText("saved data reset");
@@ -454,12 +469,28 @@ void OnSettingsChanged() {
     SaveFile();
   }
 
-  BuildBestView();
-  RefreshLap();
+  // Display and position edits do not change any split records.
+  if (lastPooling != multiLapOverride) {
+    lastPooling = multiLapOverride;
+    BuildBestView();
+    RefreshLap();
+  }
 }
 
 // modified https://github.com/Phlarx/tm-ultimate-medals
 void Render() {
+  if (!windowVisible || currentMap == "") return;
+  float scale = UI::GetScale();
+  if (scale <= 0) return;
+#if TURBO
+  float screenW = Draw::GetWidth() / scale;
+  float screenH = Draw::GetHeight() / scale;
+#else
+  float screenW = Display::GetWidth() / scale;
+  float screenH = Display::GetHeight() / scale;
+  if (!ViewportReady(int(screenW), int(screenH), Time::Now)) return;
+#endif
+  if (screenW < 1 || screenH < 1) return;
   auto app = cast<CTrackMania>(GetApp());
 
 #if MP4
@@ -484,11 +515,14 @@ void Render() {
 #endif
   // number of cols we show checkpoint data for
   bool displayCurrent = showCurrent || (isMultiLap && autoLapCurrent) || (!hasFinishedMap && showBest && !showCurrentBest);
-  bool lapSplits = isMultiLap && showLapSplits;
-  bool lapDelta = isMultiLap && showLapSplitGap;
-  bool lapSpeed = isMultiLap && showLapSpeed;
-  bool lapSpeedGap = isMultiLap && showLapSpeedGap;
-  int dataCols = BoolToInt(lapSplits) + BoolToInt(lapDelta) + BoolToInt(lapSpeed) + BoolToInt(lapSpeedGap);
+  int lapCols = LapColumns();
+  int dataCols = lapCols;
+  int openingOpt = isMultiLap && showOpeningOptimal ? LapOptimal(false) : 0;
+  int runningOpt = isMultiLap && showRunningOptimal ? LapOptimal(true) : 0;
+  int openingPB = isMultiLap && showOpeningPB ? LapSum(openingBest, 0, lapWidth) : 0;
+  int runningPB = isMultiLap && showRunningPB ? LapSum(runningBest, 0, lapWidth) : 0;
+  int lapTotals = BoolToInt(openingOpt > 0) + BoolToInt(runningOpt > 0) +
+                  BoolToInt(openingPB > 0) + BoolToInt(runningPB > 0);
   dataCols += BoolToInt(showCheckpoints);
   dataCols += BoolToInt(showCurrentBest);
   dataCols += BoolToInt(displayCurrent);
@@ -524,7 +558,7 @@ void Render() {
 #endif
 
   bool isDisplayingSomething =
-      (isMultiLap && (showLapNumber || showOpening || showRunning)) ||
+      lapTotals > 0 ||
       shouldShowEstimated || shouldShowTheoretical || shouldShowPersonalBest ||
       showTopBestDelta || (shouldShowLastLapDelta && showTopLapDelta) ||
       showTopCPAverageSpeed || showTopPBDelta || dataCols != 0;
@@ -544,14 +578,7 @@ void Render() {
 #endif
   if (isMultiLap) rows = lapWidth > 0 ? lapWidth : currCP;
   int visibleRows = Math::Min(rows, int(Math::Abs(numCheckpointsOnScreen)));
-#if TURBO
-  float screenW = Draw::GetWidth() / UI::GetScale();
-  float screenH = Draw::GetHeight() / UI::GetScale();
-#else
-  float screenW = Display::GetWidth() / UI::GetScale();
-  float screenH = Display::GetHeight() / UI::GetScale();
-#endif
-  int extraRows = isMultiLap ? BoolToInt(showLapNumber) + BoolToInt(showOpening) + BoolToInt(showRunning) + 1 : 0;
+  int extraRows = (lapTotals + 1) / 2;
   compact = autoFit && compactFont !is null &&
       (dataCols * (fontSize * 4 + 10) > screenW * 0.38f ||
        (visibleRows + 4 + extraRows) * (fontSize + 5) > screenH * 0.34f);
@@ -597,13 +624,13 @@ void Render() {
       float y = Math::Max(0.0f, Math::Min(pos.y, screenH - size.y));
       if (x != pos.x || y != pos.y) UI::SetWindowPos(vec2(x, y));
     }
-    if (!lockPosition) {
-      anchor = UI::GetWindowPos();
+    if (!lockPosition && UI::IsOverlayShown()) {
+      vec2 moved = UI::GetWindowPos();
+      if (moved.x != anchor.x || moved.y != anchor.y) anchor = moved;
     }
 
     UI::BeginGroup();
 
-    if (isMultiLap) DrawLapSummary();
     int availableTopBar = Math::Min(dataCols, compact ? 4 : 6);
     if (availableTopBar % 2 == 1) {
       availableTopBar--;
@@ -686,6 +713,10 @@ void Render() {
         UI::Text(text);
       }
 
+      LapTotal("Optimal L1: ", openingOpt);
+      LapTotal("Optimal Hot: ", runningOpt);
+      LapTotal("Best L1: ", openingPB);
+      LapTotal("Best Hot: ", runningPB);
       UI::EndTable();
     }
 
@@ -696,7 +727,8 @@ void Render() {
         if (showCheckpoints) {
           UI::TableNextColumn();
           SetMinWidth(0);
-          UI::Text("Cp");
+          if (isMultiLap && showLapNumber) UI::Text("L" + (currentLap + 1) + "/" + numLaps);
+          else UI::Text("Cp");
         }
 
         if (showCurrentBest) {
@@ -711,10 +743,7 @@ void Render() {
           UI::Text("Current");
         }
 
-        if (lapSplits) { UI::TableNextColumn(); UI::Text("Lap best"); }
-        if (lapDelta) { UI::TableNextColumn(); UI::Text("Lap gap"); }
-        if (lapSpeed) { UI::TableNextColumn(); UI::Text("Lap km/h"); }
-        if (lapSpeedGap) { UI::TableNextColumn(); UI::Text("km/h gap"); }
+        if (lapCols > 0) LapHeaders(timeWidth, deltaWidth);
         if (shouldShowLastLapDelta) {
           if (showLastLap) {
             UI::TableNextColumn();
@@ -863,6 +892,14 @@ void Render() {
 
       int offset = Math::Max(0, Math::Min(rows - visibleRows,
                           currCP - activeLapStart - visibleRows / 2));
+      Record@[]@ reference = openingReference;
+      if (currentLap > 0) {
+        if (currCP == activeLapStart) @reference = runningBest;
+        else @reference = runningReference;
+      }
+      int cumulativeGap = 0;
+      if (lapCols > 0 && showLapGap && offset > 0)
+        cumulativeGap = LapSum(currLapTimesRec, activeLapStart, offset) - LapSum(reference, 0, offset);
       for (int q = 0; q < visibleRows; q++) {
         uint i = uint(activeLapStart + offset + q);
         UI::TableNextRow();
@@ -893,33 +930,11 @@ void Render() {
           }
         }
 
-        if (lapSplits || lapDelta || lapSpeed || lapSpeedGap) {
+        if (lapCols > 0) {
           int localCP = int(i) - activeLapStart;
-          Record@ target = null;
-          if (currentLap == 0 && localCP < int(openingReference.Length))
-            @target = openingReference[localCP];
-          if (currentLap > 0 && localCP < int(runningBest.Length)) {
-            if (currCP == activeLapStart) @target = runningBest[localCP];
-            else if (localCP < int(runningReference.Length)) @target = runningReference[localCP];
-          }
-          if (lapSplits) {
-            UI::TableNextColumn();
-            if (target !is null) UI::Text(Time::Format(target.time));
-          }
-          if (lapDelta) {
-            UI::TableNextColumn();
-            if (target !is null && i < currLapTimesRec.Length)
-              DrawDeltaText(currLapTimesRec[i].time - target.time);
-          }
-          if (lapSpeed) {
-            UI::TableNextColumn();
-            if (target !is null && target.speed > 0) UI::Text("" + target.speed);
-          }
-          if (lapSpeedGap) {
-            UI::TableNextColumn();
-            if (target !is null && target.speed > 0 && i < currLapTimesRec.Length && currLapTimesRec[i].speed > 0)
-              DrawSpeedDeltaText(target.speed - currLapTimesRec[i].speed);
-          }
+          if (showLapGap && i < currLapTimesRec.Length && localCP < int(reference.Length))
+            cumulativeGap += currLapTimesRec[i].time - reference[localCP].time;
+          LapCells(int(i), reference, cumulativeGap);
         }
 
         if (shouldShowLastLapDelta) {

@@ -1,6 +1,18 @@
 const fs = require("node:fs"), assert = require("node:assert/strict");
 const read = file => fs.readFileSync(__dirname + "/plugin/" + file, "utf8").replaceAll("\r", "");
 const main = read("Main.as"), stm = read("STMCPTimes.as");
+const viewport = main.slice(main.indexOf("int viewportW"), main.indexOf("void OnSettingsChanged"))
+  .replace("bool ViewportReady(int w, int h, uint64 now)", "function ViewportReady(w, h, now)")
+  .replace(/^(int|uint64) /gm,"let ");
+eval(viewport + `
+  assert(ViewportReady(1600,900,0));
+  for(let i=1;i<=100;i++) assert(!ViewportReady(1600+i,900,i*10));
+  assert(!ViewportReady(1700,900,1149));
+  assert(ViewportReady(1700,900,1150));
+  assert(!ViewportReady(0,0,1200));
+  assert(!ViewportReady(1700,900,1201));
+  assert(ViewportReady(1700,900,1350));
+`);
 const records = [...stm.matchAll(/^STMRecord\(".*?\/(\d{3}).*?",\{([\d,]+)\}/gm)];
 assert.equal(records.length, 200);
 records.forEach((m,i) => assert.equal(Number(m[1]),i+1));
@@ -17,6 +29,16 @@ for (const game of ["MP4","TURBO"]) {
   // AngelScript subset used here, including integer division and handle arrays.
   let src = main.slice(main.indexOf("void ResetRace"),main.indexOf("CTrackManiaRaceNew @GetPlayground")) +
     read("Laps.as").split("void WriteLap")[0] + read("Race.as") + stm.slice(stm.indexOf("void UpdateSTM"),stm.indexOf("STMRecord @[] STMRecords"));
+  const laps=read("Laps.as");
+  // Exercise the real scroll offset and row accumulation with a clipped table.
+  src+="\nvoid ScrollTest(int offset, const Record@[] &in reference) {\n"+
+    main.slice(main.indexOf("      int cumulativeGap ="), main.indexOf("      for (int q = 0; q < visibleRows"))+
+    "for (int i = activeLapStart + offset; i < currCP; i++) {"+
+    main.slice(main.indexOf("          int localCP = int(i) - activeLapStart;"), main.indexOf("          LapCells(int(i), reference, cumulativeGap);"))+
+    "LapCells(i, reference, cumulativeGap); }}\n";
+
+  src+=laps.slice(laps.indexOf("int LapOptimal")).replaceAll("const string &in ","")
+    .replaceAll("UI::","UI.").replaceAll("Time::Format","String").replace("bool running","running");
   src=src.replace(/Record@\[\] (\w+);/g,"let $1=[];")
     .replace(/(?:const )?Record@\[\] &in(?:out)? /g,"")
     .replaceAll("best.Resize(0)", "best.length=0")
@@ -52,6 +74,12 @@ for (const game of ["MP4","TURBO"]) {
     if(!file)return;
     ({pbTime,pbTimesRec,storedBests,lapWidth,numCps,hasFinishedMap}=JSON.parse(file));
   },SaveFile=()=>saves.set(currentMap+":"+numLaps,JSON.stringify({pbTime,pbTimesRec,storedBests,lapWidth,numCps,hasFinishedMap}));
+  const BoolToInt=Number, SetMinWidth=()=>{};
+  let cells=[];
+  const UI={TableNextColumn(){cells.push(null)},Text(t){cells[cells.length-1]=t}};
+  const DrawDeltaText=UI.Text,DrawSpeedDeltaText=UI.Text;
+  let showOpening=true,showRunning=true,showLapSplits,showLapSplitGap,showLapGap,showLapBestGap,
+    showLapPBGap,showLapSpeed,showLapSpeedGap,showLapAvg,showLapAvgGap;
   eval(src + `
     Update(0);
     if(game==="TURBO")assert.equal(STMRecordIndex,4);
@@ -73,6 +101,25 @@ for (const game of ["MP4","TURBO"]) {
     assert.equal(LapSum(runningBest,0,4),22642);
     assert.equal(LapSum(runningReference,0,4),22732);
     assert.deepEqual(runningReference.map(r=>r.time),times.slice(4,8));
+    assert.equal(LapOptimal(false),28536);
+    assert.equal(LapOptimal(true),22642);
+    for(let mask=0;mask<512;mask++){
+      [showLapSplits,showLapSplitGap,showLapGap,showLapBestGap,showLapPBGap,showLapSpeed,
+       showLapSpeedGap,showLapAvg,showLapAvgGap]=Array.from({length:9},(_,bit)=>!!(mask&(1<<bit)));
+      cells=[]; LapHeaders(53,60);
+      assert.equal(cells.length,LapColumns());
+      assert(cells.every(label=>label.includes("Hot")));
+      cells=[]; LapCells(9,[],0);
+      assert.equal(cells.length,LapColumns());assert(cells.every(x=>x===null));
+      cells=[]; LapCells(9,runningReference,-51);
+      assert.equal(cells.length,LapColumns());
+    }
+    assert.deepEqual(cells.slice(0,5),["6174",-34,-51,-34,-34]);
+    let lapCols=LapColumns();
+    cells=[];ScrollTest(1,runningReference);
+    assert.equal(cells[2],-51);
+    assert.equal(cells[2+2*lapCols],-90);
+    showRunning=false;assert.equal(LapColumns(),0);showRunning=true;
     assert.equal(pbTime,73910);
     assert.deepEqual(pbTimesRec.map(r=>r.time),times);
     assert.equal(lastLapTimesRec[8].time,times[4]);
@@ -83,6 +130,8 @@ for (const game of ["MP4","TURBO"]) {
     player.RaceState=1;player.CurCheckpointRaceTime=0;player.CurrentNbLaps=0;
     player.CurRace.Checkpoints=[];Update(0);
     assert.equal(currCP,0);assert.equal(currentLap,0);
+    cells=[];LapHeaders(53,60);assert.equal(cells[0],"L1 PB");
+    showOpening=false;assert.equal(LapColumns(),0);showOpening=true;
     player.CurCheckpointRaceTime=9000;Update(0);
     assert.equal(currCP,1);
     map.MapInfo.NameForUi="011";map.TMObjective_IsLapRace=false;player.CurCheckpointRaceTime=-1;
@@ -146,6 +195,7 @@ for (const game of ["MP4","TURBO"]) {
       assert.equal(OptimalTime(),expected,track);
       if(n===3) {
         const sum=a=>a.reduce((acc,t)=>acc+t,0);
+        assert.equal(LapOptimal(false)+2*LapOptimal(true),expected,track);
         assert.equal(LapSum(openingBest,0,width),sum(raw.slice(0,width)));
         assert.equal(LapSum(runningBest,0,width),Math.min(sum(raw.slice(width,2*width)),sum(raw.slice(2*width))));
       }

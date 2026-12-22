@@ -81,46 +81,106 @@ void ReadLap(const string &in key, Record@[] &inout best) {
   ConsiderLap(best, candidate, 0);
 }
 
-void DrawLapRow(const string &in label, int start, int count, const Record@[] &in best,
-                const Record@[] &in reference) {
-  int current = LapSum(currLapTimesRec, start, count);
-  int record = LapSum(best, 0, lapWidth);
-  int target = LapSum(reference, 0, count);
-  UI::TableNextColumn();
-  UI::Text(label);
-  if (showLapTime) {
-    UI::TableNextColumn();
-    UI::Text(current > 0 ? Time::Format(current) : "-");
+// A running optimal always uses the fastest running sectors across laps,
+// even when the full race is configured to keep lap positions separate.
+int LapOptimal(bool running) {
+  if (!isMultiLap || lapWidth <= 0) return 0;
+  int total = 0;
+  for (int cp = 0; cp < lapWidth; cp++) {
+    int fastest = 0;
+    if (running && cp < int(runningBest.Length)) fastest = runningBest[cp].time;
+    if (!running && cp < int(openingBest.Length)) fastest = openingBest[cp].time;
+    int end = running ? numLaps : 1;
+    for (int lap = running ? 1 : 0; lap < end; lap++) {
+      int i = lap * lapWidth + cp;
+      if (i < int(storedBests.Length)) {
+        int saved = storedBests[i].time;
+        if (saved > 0 && (fastest == 0 || saved < fastest)) fastest = saved;
+      }
+      if (i < int(currLapTimesRec.Length)) {
+        int live = currLapTimesRec[i].time;
+        if (live > 0 && (fastest == 0 || live < fastest)) fastest = live;
+      }
+    }
+    if (fastest == 0) return 0;
+    total += fastest;
   }
-  if (showLapRecord) {
+  return total;
+}
+
+void LapTotal(const string &in label, int value) {
+  if (value <= 0) return;
+  UI::TableNextColumn();
+  UI::Text(label + Time::Format(value));
+}
+
+int LapColumns() {
+  if (!isMultiLap || !(currentLap == 0 ? showOpening : showRunning)) return 0;
+  return BoolToInt(showLapSplits) + BoolToInt(showLapSplitGap) +
+    BoolToInt(showLapGap) + BoolToInt(showLapBestGap) + BoolToInt(showLapPBGap) +
+    BoolToInt(showLapSpeed) + BoolToInt(showLapSpeedGap) +
+    BoolToInt(showLapAvg) + BoolToInt(showLapAvgGap);
+}
+
+void LapHeader(const string &in label, int width) {
+  UI::TableNextColumn();
+  SetMinWidth(width);
+  UI::Text(label);
+}
+
+void LapHeaders(int timeWidth, int deltaWidth) {
+  string name = currentLap == 0 ? "L1" : "Hot";
+  if (showLapSplits) LapHeader(name + " PB", timeWidth);
+  if (showLapSplitGap) LapHeader("vs " + name, deltaWidth);
+  if (showLapGap) LapHeader(name + " +/-", deltaWidth);
+  if (showLapBestGap) LapHeader("B vs " + name, deltaWidth);
+  if (showLapPBGap) LapHeader("PB vs " + name, deltaWidth);
+  if (showLapSpeed) LapHeader(name + " km/h", timeWidth);
+  if (showLapSpeedGap) LapHeader(name + " S. Delta", deltaWidth);
+  if (showLapAvg) LapHeader(name + " Avg", timeWidth);
+  if (showLapAvgGap) LapHeader(name + " A. Delta", deltaWidth);
+}
+
+void LapCells(int i, const Record@[] &in reference, int cumulativeGap) {
+  int cp = i - activeLapStart;
+  bool valid = cp >= 0 && cp < int(reference.Length);
+  bool live = valid && i < int(currLapTimesRec.Length);
+  if (showLapSplits) {
     UI::TableNextColumn();
-    UI::Text(record > 0 ? Time::Format(record) : "-");
+    if (valid) UI::Text(Time::Format(reference[cp].time));
+  }
+  if (showLapSplitGap) {
+    UI::TableNextColumn();
+    if (live) DrawDeltaText(currLapTimesRec[i].time - reference[cp].time);
   }
   if (showLapGap) {
     UI::TableNextColumn();
-    if (target > 0 && current > 0) DrawDeltaText(current - target);
-    else UI::Text("-");
+    if (live) DrawDeltaText(cumulativeGap);
   }
-}
-
-void DrawLapSummary() {
-  if (showLapNumber) UI::Text("Lap " + (currentLap + 1) + "/" + numLaps +
-      (currentLap == 0 ? "   Standing start" : "   Running start"));
-  if ((!showOpening && !showRunning) || (!showLapTime && !showLapRecord && !showLapGap)) return;
-  int cols = 1 + BoolToInt(showLapTime) + BoolToInt(showLapRecord) + BoolToInt(showLapGap);
-  if (!UI::BeginTable("lap summary", cols, UI::TableFlags::SizingFixedFit)) return;
-  UI::TableNextColumn();
-  UI::Text("Lap");
-  if (showLapTime) { UI::TableNextColumn(); UI::Text("Current"); }
-  if (showLapRecord) { UI::TableNextColumn(); UI::Text("Best lap"); }
-  if (showLapGap) { UI::TableNextColumn(); UI::Text("Delta"); }
-  if (showOpening && (!activeLapOnly || currentLap == 0))
-    DrawLapRow("First", 0, lapWidth > 0 ? Math::Min(currCP, lapWidth) : currCP, openingBest, openingReference);
-  if (showRunning && (!activeLapOnly || currentLap > 0)) {
-    int start = Math::Max(lapWidth, activeLapStart);
-    if (currentLap > 1 && currCP == start) start -= lapWidth;
-    int count = currentLap == 0 ? 0 : Math::Max(0, currCP - start);
-    DrawLapRow("Running", start, count, runningBest, runningReference);
+  if (showLapBestGap) {
+    UI::TableNextColumn();
+    if (valid && i < int(bestTimesRec.Length)) DrawDeltaText(bestTimesRec[i].time - reference[cp].time);
   }
-  UI::EndTable();
+  if (showLapPBGap) {
+    UI::TableNextColumn();
+    if (valid && i < int(pbTimesRec.Length)) DrawDeltaText(pbTimesRec[i].time - reference[cp].time);
+  }
+  if (showLapSpeed) {
+    UI::TableNextColumn();
+    if (valid && reference[cp].speed > 0) UI::Text("" + reference[cp].speed);
+  }
+  if (showLapSpeedGap) {
+    UI::TableNextColumn();
+    if (live && reference[cp].speed > 0 && currLapTimesRec[i].speed > 0)
+      DrawSpeedDeltaText(reference[cp].speed - currLapTimesRec[i].speed);
+  }
+  if (showLapAvg) {
+    UI::TableNextColumn();
+    if (valid && reference[cp].speedAverage > 0) UI::Text("" + reference[cp].speedAverage);
+  }
+  if (showLapAvgGap) {
+    UI::TableNextColumn();
+    if (live && reference[cp].speedAverage > 0 && currLapTimesRec[i].speedAverage > 0)
+      DrawSpeedDeltaText(reference[cp].speedAverage - currLapTimesRec[i].speedAverage);
+  }
 }

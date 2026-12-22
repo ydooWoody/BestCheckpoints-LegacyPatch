@@ -1,11 +1,11 @@
-# Best Checkpoints - Legacy Patch 1.7.0
+# Best Checkpoints - Legacy Patch 1.8.1
 
-A TM2 and Turbo adaptation of Best Checkpoints by MostlyADuck (James Owen). Legacy Patch by ydooWoody.
+- Replaced the separate lap panel with checkpoint columns that switch automatically between lap 1 and hot laps.
+- Choose sector, cumulative, Best, PB and speed comparisons in the original window settings.
+- Optionally show optimal and fastest completed times for each lap type in the original bar.
+- TM2 waits for the window size to settle before redrawing the HUD. Display edits no longer rebuild checkpoint records.
+- Lap 2 onward uses the Hot label. Existing lap records and settings carry over.
 
-- Lap races switch to a dedicated summary automatically. Compare your first lap and running laps against real completed lap records, with optional sector, speed and delta columns.
-- Optimal covers the whole race. Lap 1 stays separate from running sectors. Race PBs and Turbo STM splits follow each lap in order.
-- Automatic sizing reduces the font and limits visible rows on crowded tables. Turn it off in Display Settings.
-- Turbo retains STM comparisons on map revisits and uses corrected split data.
-- The release contains no test recorder.
+TM2 can still pause when switching between fullscreen and windowed mode. This also occurred with the plugin unloaded.
 
-Close the game and move BestCheckpoints.op or BestCheckpointsPatched.op outside Plugins first. Keep the BestCP folder. Existing single-lap saves load as before. The 1.6.4 multilap PB seeds both lap records. Older merged laps stay untouched. Configure display preferences again under the new plugin name.
+Based on Best Checkpoints by MostlyADuck (James Owen). Legacy Patch by ydooWoody.

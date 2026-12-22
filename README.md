@@ -9,13 +9,15 @@ Close the game. Move any BestCheckpoints.op, BestCheckpointsPatched.op or matchi
 - TM2 uses %USERPROFILE%\Openplanet4\Plugins
 - Turbo uses %USERPROFILE%\OpenplanetTurbo\Plugins
 
-The new plugin ID has separate display settings. Drag the panel with F3 open. Adjust Fit window to screen and the row limit in settings.
+The new plugin ID has separate display settings. Drag the panel with F3 open. Adjust Fit window to screen and Maximum visible checkpoints under Display Settings. TM2 waits for the window size to settle for 150 ms before drawing the HUD again. Fullscreen transitions can pause the game even with this plugin unloaded.
 
 ## Reading the table
 
-On lap maps the First and Running rows show elapsed time through the last checkpoint, your fastest complete lap of that type, and the gap to that record at the same checkpoint. The target stays fixed during the lap. A completed lap counts even when you restart afterward. The Multilap settings let you hide either row, show just the active type, or enable record sectors, checkpoint speeds and their deltas.
+On lap maps the checkpoint heading shows the lap number. The **L1 +/-** column compares elapsed lap time at each checkpoint with your fastest complete standing start. From lap 2, **Hot +/-** compares against your fastest complete hot lap. A blank means the checkpoint or reference is missing. The target stays fixed during the lap. A completed lap counts even when you restart afterward.
 
-Best combines individual sectors. By default Optimal adds the standing sectors once and the fastest running sectors for every later lap. Disable pooling to compare each lap position independently. PB follows one complete race. Turbo uses the original STM replay order, including the final checkpoint of each lap. Replay times can differ slightly from medal thresholds.
+Use **Window Options** to toggle comparisons for each lap type, lap record sectors, Current vs lap record (sector or cumulative), Best vs lap record and PB vs lap record. **Speed** has record speeds and average speeds with separate deltas. **Window Bar Options** can add Optimal and actual best times for lap 1 and hot laps independently. All four totals default to off.
+
+Best combines individual sectors. By default Optimal adds the standing sectors once and the fastest hot lap sectors for every later lap. Disable pooling to compare each lap position independently. PB follows one complete race. Turbo uses the original STM replay order, including the final checkpoint of each lap. Replay times can differ slightly from medal thresholds.
 
 Single-lap saves remain in BestCP. Each multilap count has a separate .laps-N.json file. The patch seeds records from complete race PBs saved by the 1.6.4 test build. Older merged records cannot reconstruct individual laps and are left alone.
 

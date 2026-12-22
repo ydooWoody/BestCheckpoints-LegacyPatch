@@ -18,39 +18,39 @@ int fontSize = 16;
 
 // ---------------- GENERAL SETTINGS ------------
 
-[Setting category="Options" name="Enable Logging" description="will start logging text to get an idea about what the programs doing"]
+[Setting category="Options" name="Enable logging" description="Write diagnostic messages to the Openplanet log."]
 bool enableLogging = false;
 
-[Setting category="Multilap" name="Pool running sectors for Optimal" description="Share best splits across running laps. Lap 1 always stays separate."]
+[Setting category="Options" name="Pool hot lap sectors for Optimal" description="Share best splits across hot laps. Lap 1 always stays separate."]
 bool multiLapOverride = true;
 
 [Setting category="Options" name="Estimated time update" description="Should the estimated time display update during a run?"]
 bool updatingEstimatedTime = true;
 
-[Setting category="Multilap" name="Use actual splits for Best delta" description="Turn off to use your best running sectors from this attempt."]
+[Setting category="Options" name="Use actual splits for Best delta" description="Turn off to use your best hot lap sectors from this attempt."]
 bool shouldCompareToCurrentLap = true;
 
-[Setting category="Options" name="Should Delta have a color lerp" description="makes delta values closer to 0 be slightly lighter"]
+[Setting category="Options" name="Fade small deltas" description="Use lighter colors near zero."]
 bool shouldDeltaLerpColor = true;
 
-[Setting category="Options" name="Should negative delta be blue?" description="changes the negative delta from green to blue"]
+[Setting category="Options" name="Blue for negative deltas" description="changes the negative delta from green to blue"]
 bool shouldDeltaBeBlue = false;
 
-[Setting category="Options" name="Darken current lap" description="slightly darkens the current lap"]
+[Setting category="Options" name="Dim the next checkpoint" description="Highlight the next checkpoint with darker text."]
 bool darkenCurrentLap = true;
 
-[Setting category="Options" name="Estimated Time Use optimal Time" description="when off it uses the PB time as a base for estimated time, otherwise it'll use the optimal time"]
+[Setting category="Options" name="Base estimate on Optimal" description="when off it uses the PB time as a base for estimated time, otherwise it'll use the optimal time"]
 bool estimatedTimeUseOptimal = true;
 
 // ---------------- TOP BAR ------------
 
-[Setting category="Window Bar Options" name="Show Optimal best" description="Adds theoretical/Optimal best time to the window header"]
+[Setting category="Window Bar Options" name="Show Optimal" description="Adds theoretical/Optimal best time to the window header"]
 bool showTheoreticalBest = true;
 
 [Setting category="Window Bar Options" name="Show estimated time" description="Adds estimated finish time to the window header"]
 bool showEstimated = true;
 
-[Setting category="Window Bar Options" name="Show map personal best time" description="Show the personal best time the plugin has stored (if using the plugin after already playing a map these values wont match up)"]
+[Setting category="Window Bar Options" name="Show race PB" description="Uses the fastest full race recorded by this plugin."]
 bool showPersonalBest = false;
 
 [Setting category="Window Bar Options" name="Show Delta against PB" description="will match the value the game displays on the screen"]
@@ -59,10 +59,10 @@ bool showTopPBDelta = false;
 [Setting category="Window Bar Options" name="Show delta against Best" description="will display the current delta against Best times"]
 bool showTopBestDelta = false;
 
-[Setting category="Window Bar Options" name="Show Lap delta against the Last (MultiLap)" description="will display the current delta against the last lap"]
+[Setting category="Window Bar Options" name="Current vs previous lap" description="will display the current delta against the last lap"]
 bool showTopLapDelta = false;
 
-[Setting category="Window Bar Options" name="Show checkpoint average speed Value" description="will display the current average speed for this checkpoint"]
+[Setting category="Window Bar Options" name="Average speed since last checkpoint" description="will display the current average speed for this checkpoint"]
 bool showTopCPAverageSpeed = false;
 
 // ---------------- Main Display Settings ------------
@@ -73,80 +73,80 @@ bool showCheckpoints = true;
 [Setting category="Window Options" name="Show current best times" description="Adds current best times to the window"]
 bool showCurrentBest = false;
 
-[Setting category="Window Options" name="Show current lap times (multi lap)" description="Adds current times to the window"]
+[Setting category="Window Options" name="Show current sectors" description="Adds current times to the window"]
 bool showCurrent = false;
 
-[Setting category="Window Options" name="Show last lap Times (multi lap)" description="Adds last lap time to the window (only for multi lap)"]
+[Setting category="Window Options" name="Previous lap sectors" description="Adds last lap time to the window (only for multi lap)"]
 bool showLastLap = false;
 
-[Setting category="Window Options" name="Show last lap Delta (multi lap)" description="Adds delta to the last lap to the window (only for multi lap)"]
+[Setting category="Window Options" name="Current vs previous lap sectors" description="Adds delta to the last lap to the window (only for multi lap)"]
 bool showLastLapDelta = false;
 
-[Setting category="Window Options" name="Show best/Theoretical Times" description="Adds best times to the window"]
+[Setting category="Window Options" name="Best sectors" description="Adds best times to the window"]
 bool showBest = true;
 
-[Setting category="Window Options" name="Show best/Theoretical Delta" description="Adds best delta to the window"]
+[Setting category="Window Options" name="Current vs Best" description="Adds best delta to the window"]
 bool showBestDelta = true;
 
-[Setting category="Window Options" name="Show personal best Times" description="Adds personal best times to the window"]
+[Setting category="Window Options" name="Race PB sectors" description="Adds personal best times to the window"]
 bool showPB = true;
 
-[Setting category="Window Options" name="Show personal best Delta" description="Adds personal best delta to the window"]
+[Setting category="Window Options" name="Current vs race PB" description="Adds personal best delta to the window"]
 bool showPBDelta = true;
 
-[Setting category="Window Options" name="Show personal best Color" description="Shows red on the PB times when it's below your pb"]
+[Setting category="Window Options" name="Color race PB at finish" description="Shows red on the PB times when it's below your pb"]
 bool showPBColor = true;
 
-[Setting category="Window Options" name="Show best to personal best Delta" description="Adds best to personal best delta to the window"]
+[Setting category="Window Options" name="Best vs race PB" description="Adds best to personal best delta to the window"]
 bool showBestPBDelta = false;
 
 
-[Setting category="Window Options" name="Num Checkpoints on screen" description="Maximum number of checkpoints allowed to be on screen"]//, min="3"]
+[Setting category="Display Settings" name="Maximum visible checkpoints" description="Maximum number of checkpoints allowed to be on screen"]//, min="3"]
 int numCheckpointsOnScreen = 15;
 
 
 // ---------------- Speed Display Settings ------------
 
-[Setting category="Window Options speed" name="Show checkpoint speed" description="shows the speed the car hit the checkpoint at"]
+[Setting category="Speed" name="Show checkpoint speed" description="shows the speed the car hit the checkpoint at"]
 bool showCurrentSpeed = false;
 
-[Setting category="Window Options speed" name="Show last lap speed (multi lap)" description="Adds last lap speed to the window (only for multi lap)"]
+[Setting category="Speed" name="Show last lap speed (multi lap)" description="Adds last lap speed to the window (only for multi lap)"]
 bool showLastLapSpeed = false;
 
-[Setting category="Window Options speed" name="Show last lap speed Delta (multi lap)" description="Adds delta of the last lap speed to the window (only for multi lap)"]
+[Setting category="Speed" name="Show last lap speed Delta (multi lap)" description="Adds delta of the last lap speed to the window (only for multi lap)"]
 bool showLastLapSpeedDelta = false;
 
-[Setting category="Window Options speed" name="Show best speed" description="Shows the highest speed you have gone through this checkpoint at"]
+[Setting category="Speed" name="Show best speed" description="Shows the highest speed you have gone through this checkpoint at"]
 bool showBestSpeed = false;
 
-[Setting category="Window Options speed" name="Show best to current speed Delta" description="shows Delta between best and current speed"]
+[Setting category="Speed" name="Show best to current speed Delta" description="shows Delta between best and current speed"]
 bool showBestSpeedDelta = false;
 
-[Setting category="Window Options speed" name="Show PB speed" description="Shows the speed you have gone through this checkpoint for the last stored PB"]
+[Setting category="Speed" name="Show PB speed" description="Shows the speed you have gone through this checkpoint for the last stored PB"]
 bool showPBSpeed = false;
 
-[Setting category="Window Options speed" name="Show PB to current speed Delta" description="shows Delta between last PB speed and current speed"]
+[Setting category="Speed" name="Show PB to current speed Delta" description="shows Delta between last PB speed and current speed"]
 bool showPBSpeedDelta = false;
 //average speed
-[Setting category="Window Options speed" name="Show checkpoint average speed" description="shows the average speed the car hit the checkpoint at"]
+[Setting category="Speed" name="Show checkpoint average speed" description="shows the average speed the car hit the checkpoint at"]
 bool showCurrentAverageSpeed = false;
 
-[Setting category="Window Options speed" name="Show last lap average speed (multi lap)" description="Adds last lap average speed to the window (only for multi lap)"]
+[Setting category="Speed" name="Show last lap average speed (multi lap)" description="Adds last lap average speed to the window (only for multi lap)"]
 bool showLastLapAverageSpeed = false;
 
-[Setting category="Window Options speed" name="Show last lap average speed Delta (multi lap)" description="Adds delta of the last lap average speed to the window (only for multi lap)"]
+[Setting category="Speed" name="Show last lap average speed Delta (multi lap)" description="Adds delta of the last lap average speed to the window (only for multi lap)"]
 bool showLastLapAverageSpeedDelta = false;
 
-[Setting category="Window Options speed" name="Show best average speed" description="Shows the highest average speed you have gone through this checkpoint at"]
+[Setting category="Speed" name="Show best average speed" description="Shows the highest average speed you have gone through this checkpoint at"]
 bool showBestAverageSpeed = false;
 
-[Setting category="Window Options speed" name="Show best to current average speed Delta" description="shows Delta between best and current average speed"]
+[Setting category="Speed" name="Show best to current average speed Delta" description="shows Delta between best and current average speed"]
 bool showBestAverageSpeedDelta = false;
 
-[Setting category="Window Options speed" name="Show PB average speed" description="Shows the average speed you have gone through this checkpoint for the last stored PB"]
+[Setting category="Speed" name="Show PB average speed" description="Shows the average speed you have gone through this checkpoint for the last stored PB"]
 bool showPBAverageSpeed = false;
 
-[Setting category="Window Options speed" name="Show PB to current average speed Delta" description="shows Delta between last PB average speed and current average speed"]
+[Setting category="Speed" name="Show PB to current average speed Delta" description="shows Delta between last PB average speed and current average speed"]
 bool showPBAverageSpeedDelta = false;
 
 #if TURBO
@@ -161,50 +161,64 @@ bool showPBSTMcomparison = true;
 
 // ---------------- JSON Data settings ------------
 
-[Setting category="Data" name="Save on disk" description="Stops saving data to disk - When this is disabled you will be able to load old data"]
+[Setting category="Data" name="Save on disk" description="Turn off to read existing records without writing changes."]
 bool saveData = true;
 
-[Setting category="Data" name="Only Save on run complete" description="Require a full finish for race sectors. Completed lap records are saved at each lap line."]
+[Setting category="Data" name="Save race sectors only on finish" description="Require a full finish for race sectors. Completed lap records are saved at each lap line."]
 bool saveWhenCompleted = true;
 
-[Setting category="Data" name="Reset Data for Map" description="This will clear the best times for this map (does not delete file)"]
+[Setting category="Data" name="Reset map records" description="This will clear the best times for this map (does not delete file)"]
 bool resetMapData = false;
 [Setting category="Display Settings" name="Fit window to screen" description="Use a smaller font for wide or tall tables and limit the number of rows around your current checkpoint."]
 bool autoFit = true;
 
-[Setting category="Multilap" name="Lap counter and start type"]
+[Setting category="Window Bar Options" name="Show optimal lap 1" description="Fastest standing-start sectors combined."]
+bool showOpeningOptimal = false;
+
+[Setting category="Window Bar Options" name="Show optimal hot lap" description="Fastest sectors across all hot laps, even when race pooling is off."]
+bool showRunningOptimal = false;
+
+[Setting category="Window Bar Options" name="Show best lap 1" description="Fastest complete standing-start lap."]
+bool showOpeningPB = false;
+
+[Setting category="Window Bar Options" name="Show best hot lap" description="Fastest complete hot lap."]
+bool showRunningPB = false;
+
+[Setting category="Window Options" name="Show lap number in Cp heading" description="Uses the checkpoint heading on multilap maps."]
 bool showLapNumber = true;
 
-[Setting category="Multilap" name="Show current splits automatically on lap maps"]
+[Setting category="Window Options" name="Show current splits automatically on lap maps"]
 bool autoLapCurrent = true;
 
-[Setting category="Multilap" name="Lap 1 comparison"]
+[Setting category="Window Options" name="Enable lap 1 comparisons" description="Use your fastest complete standing start on lap 1."]
 bool showOpening = true;
 
-[Setting category="Multilap" name="Running lap comparison"]
+[Setting category="Window Options" name="Enable hot lap comparisons" description="Use your fastest complete hot lap from lap 2 onward."]
 bool showRunning = true;
 
-[Setting category="Multilap" name="Only show the active lap type"]
-bool activeLapOnly = false;
-
-[Setting category="Multilap" name="Current time at last checkpoint"]
-bool showLapTime = true;
-
-[Setting category="Multilap" name="Fastest complete lap"]
-bool showLapRecord = true;
-
-[Setting category="Multilap" name="Cumulative gap to fastest lap at the same checkpoint"]
-bool showLapGap = true;
-
-[Setting category="Multilap" name="Fastest lap sector times"]
+[Setting category="Window Options" name="Show lap record sectors" description="L1 PB or Hot PB shows sectors from the fastest complete lap of that type."]
 bool showLapSplits = false;
 
-[Setting category="Multilap" name="Sector deltas to fastest lap"]
+[Setting category="Window Options" name="Current vs lap record (sector)" description="Sector delta at each checkpoint."]
 bool showLapSplitGap = false;
 
-[Setting category="Multilap" name="Fastest lap checkpoint speeds"]
+[Setting category="Window Options" name="Current vs lap record (cumulative)" description="L1 +/- or Hot +/- shows time gained or lost since this lap started."]
+bool showLapGap = true;
+
+[Setting category="Window Options" name="Best vs lap record" description="Best sector minus the corresponding sector of the lap record."]
+bool showLapBestGap = false;
+
+[Setting category="Window Options" name="PB vs lap record" description="Race PB sector minus the corresponding sector of the lap record."]
+bool showLapPBGap = false;
+
+[Setting category="Speed" name="Show lap record speed"]
 bool showLapSpeed = false;
 
-[Setting category="Multilap" name="Speed deltas to fastest lap"]
+[Setting category="Speed" name="Current vs lap record speed"]
 bool showLapSpeedGap = false;
 
+[Setting category="Speed" name="Show lap record average speed"]
+bool showLapAvg = false;
+
+[Setting category="Speed" name="Current vs lap record average speed"]
+bool showLapAvgGap = false;
