@@ -119,6 +119,8 @@ void OnDestroyed() { UpdateSaveBestData(); }
 
 void ResetRace() {
   ResetLapReferences();
+  sessionProcessedLaps = 0;
+  sessionAttemptInvalid = false;
   currTimesRec = {};
   currLapTimesRec = {};
   lastLapTimesRec = {};
@@ -130,6 +132,7 @@ void ResetRace() {
 
 void ResetCommon() {
   ClearLapBests();
+  ResetSession();
   ResetRace();
   waitForCarReset = true;
   resetData = true;
@@ -515,8 +518,9 @@ void Render() {
 #endif
   // number of cols we show checkpoint data for
   bool displayCurrent = showCurrent || (isMultiLap && autoLapCurrent) || (!hasFinishedMap && showBest && !showCurrentBest);
+  int sessionOpt = showSessionOptimal ? SessionOptimal() : 0;
   int lapCols = LapColumns();
-  int dataCols = lapCols;
+  int dataCols = lapCols + BoolToInt(showSessionLoss);
   int openingOpt = isMultiLap && showOpeningOptimal ? LapOptimal(false) : 0;
   int runningOpt = isMultiLap && showRunningOptimal ? LapOptimal(true) : 0;
   int openingPB = isMultiLap && showOpeningPB ? LapSum(openingBest, 0, lapWidth) : 0;
@@ -558,7 +562,7 @@ void Render() {
 #endif
 
   bool isDisplayingSomething =
-      lapTotals > 0 ||
+      lapTotals > 0 || sessionOpt > 0 ||
       shouldShowEstimated || shouldShowTheoretical || shouldShowPersonalBest ||
       showTopBestDelta || (shouldShowLastLapDelta && showTopLapDelta) ||
       showTopCPAverageSpeed || showTopPBDelta || dataCols != 0;
@@ -578,7 +582,7 @@ void Render() {
 #endif
   if (isMultiLap) rows = lapWidth > 0 ? lapWidth : currCP;
   int visibleRows = Math::Min(rows, int(Math::Abs(numCheckpointsOnScreen)));
-  int extraRows = (lapTotals + 1) / 2;
+  int extraRows = (lapTotals + BoolToInt(sessionOpt > 0) + 1) / 2;
   compact = autoFit && compactFont !is null &&
       (dataCols * (fontSize * 4 + 10) > screenW * 0.38f ||
        (visibleRows + 4 + extraRows) * (fontSize + 5) > screenH * 0.34f);
@@ -648,6 +652,8 @@ void Render() {
         text += "~" + Time::Format(OptimalTime());
         UI::Text(text);
       }
+
+      LapTotal("Session opt: ~", sessionOpt);
 
       if (hasFinishedMap && shouldShowEstimated) {
         int time = isFinished ? finishRaceTime : CalculateEstimatedTime();
@@ -744,6 +750,7 @@ void Render() {
         }
 
         if (lapCols > 0) LapHeaders(timeWidth, deltaWidth);
+        if (showSessionLoss) LapHeader(compact ? "Med. loss" : "Typical loss", deltaWidth);
         if (shouldShowLastLapDelta) {
           if (showLastLap) {
             UI::TableNextColumn();
@@ -935,6 +942,13 @@ void Render() {
           if (showLapGap && i < currLapTimesRec.Length && localCP < int(reference.Length))
             cumulativeGap += currLapTimesRec[i].time - reference[localCP].time;
           LapCells(int(i), reference, cumulativeGap);
+        }
+
+        if (showSessionLoss) {
+          UI::TableNextColumn();
+          int loss = SessionTypicalLoss(int(i));
+          if (loss >= 0) DrawDeltaText(loss);
+          else UI::Text("-");
         }
 
         if (shouldShowLastLapDelta) {

@@ -47,6 +47,9 @@ bool estimatedTimeUseOptimal = true;
 [Setting category="Window Bar Options" name="Show Optimal" description="Adds theoretical/Optimal best time to the window header"]
 bool showTheoreticalBest = true;
 
+[Setting category="Window Bar Options" name="Show session Optimal" description="Combine the fastest sectors from completed laps in this map visit. Uses your existing hot-lap pooling setting. Nothing is written to disk."]
+bool showSessionOptimal = false;
+
 [Setting category="Window Bar Options" name="Show estimated time" description="Adds estimated finish time to the window header"]
 bool showEstimated = true;
 
@@ -84,6 +87,9 @@ bool showLastLapDelta = false;
 
 [Setting category="Window Options" name="Best sectors" description="Adds best times to the window"]
 bool showBest = true;
+
+[Setting category="Window Options" name="Show typical session sector loss" description="Median of up to nine recent complete comparable laps minus the session best sector. Requires at least three samples."]
+bool showSessionLoss = false;
 
 [Setting category="Window Options" name="Current vs Best" description="Adds best delta to the window"]
 bool showBestDelta = true;

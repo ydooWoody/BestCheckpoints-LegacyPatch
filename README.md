@@ -17,6 +17,10 @@ On lap maps the checkpoint heading shows the lap number. The **L1 +/-** column c
 
 Use **Window Options** to toggle comparisons for each lap type, lap record sectors, Current vs lap record (sector or cumulative), Best vs lap record and PB vs lap record. **Speed** has record speeds and average speeds with separate deltas. **Window Bar Options** can add Optimal and actual best times for lap 1 and hot laps independently. All four totals default to off.
 
+Optional **Show session Optimal** (Window Bar Options) adds a second theoretical total from completed laps recorded during this map visit, not saved records. It respects hot-lap pooling: standing starts never mix with hot laps; disabling pooling compares each lap position independently. It appears once every required sector has a time. Completed laps survive a restart, but leaving the map, changing lap count, resetting map records or reloading the plugin begins a new session. Incomplete laps are not sampled. No extra files are written.
+
+**Show typical session sector loss** (Window Options) highlights the median of up to nine recent completed comparable laps minus your fastest session sector. It shows a dash until there are at least three samples; positive values indicate repeatable room for improvement, not a delta against your lifetime PB. Lap types and pooling match session Optimal. Both new options default to off.
+
 Best combines individual sectors. By default Optimal adds the standing sectors once and the fastest hot lap sectors for every later lap. Disable pooling to compare each lap position independently. PB follows one complete race. Turbo uses the original STM replay order, including the final checkpoint of each lap. Replay times can differ slightly from medal thresholds.
 
 Single-lap saves remain in BestCP. Each multilap count has a separate .laps-N.json file. The patch seeds records from complete race PBs saved by the 1.6.4 test build. Older merged records cannot reconstruct individual laps and are left alone.

@@ -1,4 +1,10 @@
-# Best Checkpoints - Legacy Patch 1.8.1
+# Best Checkpoints - Legacy Patch 1.9.0
+
+- Optional session Optimal uses only completed laps from the current map visit and respects the existing hot-lap pooling setting.
+- Optional Typical loss column compares the median of up to nine recent completed comparable laps to the fastest session sector; requires three samples.
+- Existing lifetime records and defaults are unchanged; session data stays in memory.
+
+# 1.8.1
 
 - Replaced the separate lap panel with checkpoint columns that switch automatically between lap 1 and hot laps.
 - Choose sector, cumulative, Best, PB and speed comparisons in the original window settings.

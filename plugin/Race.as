@@ -45,7 +45,10 @@ void AddSplit(int stamp, int speed, int average) {
 // Rebuild the previous-lap column even when the lap flag arrives a frame late.
 void SetLapWidth(int width) {
   if (width <= 0 || width == lapWidth) return;
-  if (lapWidth > 0) ClearLapBests();
+  if (lapWidth > 0) {
+    ClearLapBests();
+    ResetSession();
+  }
   lapWidth = width;
   numCps = width * numLaps;
   if (hasFinishedMap && int(bestTimesRec.Length) != numCps) {
@@ -187,6 +190,8 @@ void Update(float dt) {
       SetLapWidth(passed > 0 && passed < currCP ? currCP - passed : currCP);
     }
   }
+  int expectedSessionCPs = sessionWidth > 0 ? sessionWidth * numLaps : (hasFinishedMap ? numCps : 0);
+  bool validSessionFinish = !finished || expectedSessionCPs == 0 || expectedSessionCPs == currCP;
   if (finished) {
     if (stamp <= 0 || stamp != lastCpTime || currCP % numLaps != 0) return;
     if (lapWidth > 0 && hasFinishedMap && currCP != lapWidth * numLaps) return;
@@ -199,6 +204,22 @@ void Update(float dt) {
     RefreshLap();
   int previousCount = processedLaps;
   TrackLaps();
+  int confirmedLaps = isFinished ? numLaps : Math::Max(0, Math::Min(numLaps, int(player.CurrentNbLaps)));
+  // When the native checkpoint list is available, reject an inconsistent
+  // cumulative sequence before sampling a completed lap. A missing list is
+  // allowed: the original game may clear it at the finish.
+  if (SessionPending(confirmedLaps) && race !is null && race.Checkpoints.Length > 0) {
+    int elapsed = 0;
+    int compare = Math::Min(currCP, int(race.Checkpoints.Length));
+    for (int i = 0; i < compare; i++) {
+      elapsed += currLapTimesRec[i].time;
+      if (race.Checkpoints[i] != elapsed) {
+        sessionAttemptInvalid = true;
+        break;
+      }
+    }
+  }
+  TrackSession(validSessionFinish, confirmedLaps);
   if (finished) UpdateSaveBestData();
   else if (previousCount != processedLaps) SaveFile();
 }

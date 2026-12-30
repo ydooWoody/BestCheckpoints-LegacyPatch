@@ -28,7 +28,7 @@ for (const game of ["MP4","TURBO"]) {
   // Run the race functions with mocked Openplanet objects. Translate the small
   // AngelScript subset used here, including integer division and handle arrays.
   let src = main.slice(main.indexOf("void ResetRace"),main.indexOf("CTrackManiaRaceNew @GetPlayground")) +
-    read("Laps.as").split("void WriteLap")[0] + read("Race.as") + stm.slice(stm.indexOf("void UpdateSTM"),stm.indexOf("STMRecord @[] STMRecords"));
+    read("Laps.as").split("void WriteLap")[0] + read("Session.as") + read("Race.as") + stm.slice(stm.indexOf("void UpdateSTM"),stm.indexOf("STMRecord @[] STMRecords"));
   const laps=read("Laps.as");
   // Exercise the real scroll offset and row accumulation with a clipped table.
   src+="\nvoid ScrollTest(int offset, const Record@[] &in reference) {\n"+
@@ -40,23 +40,30 @@ for (const game of ["MP4","TURBO"]) {
   src+=laps.slice(laps.indexOf("int LapOptimal")).replaceAll("const string &in ","")
     .replaceAll("UI::","UI.").replaceAll("Time::Format","String").replace("bool running","running");
   src=src.replace(/Record@\[\] (\w+);/g,"let $1=[];")
-    .replace(/(?:const )?Record@\[\] &in(?:out)? /g,"")
+    .replace(/int\[\] (\w+);/g,"let $1=[];")
+    .replace(/(?:const )?(?:Record@|int)\[\] &in(?:out)? /g,"")
     .replaceAll("best.Resize(0)", "best.length=0")
+    .replace(/(\w+)\.Resize\(([^;]+)\);/g,"resize($1,$2);")
     .replace(/(\w+Reference) = (\w+Best);/g, "$1 = $2.slice();")
     .replace(/#if MP4\n([\s\S]*?)#else\n([\s\S]*?)#endif/g,game==="MP4"?"$1":"$2")
     .replace(/#if TURBO\n([\s\S]*?)#endif/g,game==="TURBO"?"$1":"")
-    .replace(/^(void|int) (\w+)\((.*)\) \{/gm,(_,t,n,args)=>"function "+n+"("+args.replace(/(Record@|int|float) /g,"")+") {")
+    .replace(/^(void|int|bool) (\w+)\(([^)]*)\) \{/gm,(_,t,n,args)=>"function "+n+"("+args.replace(/(Record@|int|float|bool) /g,"")+") {")
     .replace(/\b(int|uint|auto|bool|string|Record) (\w+) =/g,"let $2 =")
     .replace("Record sample(","let sample = Record(").replaceAll(" = {};"," = [];")
     .replaceAll(".Length",".length").replaceAll(".InsertLast(",".push(")
     .replaceAll(" !is null"," != null").replaceAll(" is null"," == null")
     .replaceAll("Math::Min","Math.min").replaceAll("Math::Max","Math.max")
     .replaceAll("currCP / lapWidth","Math.floor(currCP / lapWidth)")
+    .replaceAll("(count[i] - 1) / 2", "int((count[i] - 1)/2)")
+    .replaceAll("count[i] / 2", "int(count[i]/2)")
+    .replaceAll("(upper - lower) / 2", "int((upper - lower)/2)")
+    .replace(/^(int|bool) (session\w+) =/gm,"let $2 =")
     .replaceAll("CTrackManiaPlayer::ERaceState::Finished","2").replaceAll("Json::Object()","{}")
     .replaceAll("Text::StripFormatCodes","String").replaceAll("Text::ParseInt","Number")
     .replaceAll("name[i]", "name.charCodeAt(i)");
   src=src.replaceAll("cast<CTrackManiaRaceRules>","");
   const int=Math.trunc,uint=Math.trunc,string=String;
+  const resize=(a,n)=>{while(a.length<n)a.push(0);a.length=n;};
   const Record=(checkpointId,time,speed,speedAverage)=>({checkpointId,time,speed,speedAverage});
   let currTimesRec=[],currLapTimesRec=[],lastLapTimesRec=[],bestTimesRec=[],storedBests=[],pbTimesRec=[];
   let isFinished,lastCpTime,currentLap,currCP,finishRaceTime,activeLapStart,waitForCarReset,resetData,pbTime,numCps,lapWidth,hasFinishedMap,jsonData,currentMap="",jsonFile,numLaps=0,isMultiLap,playerStartTime;
@@ -124,26 +131,35 @@ for (const game of ["MP4","TURBO"]) {
     assert.deepEqual(pbTimesRec.map(r=>r.time),times);
     assert.equal(lastLapTimesRec[8].time,times[4]);
     assert.equal(OptimalTime(),28536+2*(5250+6140+5238+6014));
+    assert.equal(SessionOptimal(),OptimalTime());
+    assert.equal(SessionTypicalLoss(0),-1);
+    assert.equal(SessionTypicalLoss(4),-1);
     multiLapOverride=false;BuildBestView();RefreshLap();assert.equal(OptimalTime(),73910);
+    assert.equal(SessionOptimal(),73910);
     multiLapOverride=true;BuildBestView();
     player.RaceState=0;Update(0);
     player.RaceState=1;player.CurCheckpointRaceTime=0;player.CurrentNbLaps=0;
     player.CurRace.Checkpoints=[];Update(0);
     assert.equal(currCP,0);assert.equal(currentLap,0);
+    assert.equal(SessionOptimal(),73820);
     cells=[];LapHeaders(53,60);assert.equal(cells[0],"L1 PB");
     showOpening=false;assert.equal(LapColumns(),0);showOpening=true;
     player.CurCheckpointRaceTime=9000;Update(0);
     assert.equal(currCP,1);
     map.MapInfo.NameForUi="011";map.TMObjective_IsLapRace=false;player.CurCheckpointRaceTime=-1;
     Update(0);assert.equal(numLaps,1);assert.equal(lapWidth,0);
+    assert.equal(SessionOptimal(),0);
+    assert.equal(SessionTypicalLoss(0),-1);
     player.CurCheckpointRaceTime=5000;Update(0);player.RaceState=2;Update(0);
     assert.equal(pbTime,5000);assert.equal(OptimalTime(),5000);
+    assert.equal(SessionOptimal(),5000);
     if(game==="TURBO") assert.equal(STMRecordIndex,10);
     {
       map.MapInfo.NameForUi="005";map.TMObjective_IsLapRace=true;map.MapInfo.AuthorNickName="";Update(0);
       assert.equal(LapSum(openingBest,0,4),28536);
       assert.equal(LapSum(runningBest,0,4),22642);
       assert.equal(OptimalTime(),73820);assert.equal(pbTime,73910);
+      assert.equal(SessionOptimal(),0);
       assert.deepEqual(pbTimesRec.map(r=>r.time),times);
       if(game==="TURBO") assert.equal(STMRecordIndex,-1);
       map.MapInfo.AuthorNickName="Nadeo";Update(0);
@@ -152,6 +168,7 @@ for (const game of ["MP4","TURBO"]) {
     map.TMObjective_IsLapRace=false; playground={LapCount:4}; Update(0);
     assert.equal(numLaps,4);assert.equal(isMultiLap,true);
     map.TMObjective_IsLapRace=true;playground=null;
+    assert.equal(SessionOptimal(),0);
     for(const count of [2,3,5]) {
       map.MapInfo.NameForUi="test-"+count; map.TMObjective_NbLaps=count;
       player.RaceState=1;player.CurrentNbLaps=0;player.CurRace.Checkpoints=[];
@@ -167,6 +184,7 @@ for (const game of ["MP4","TURBO"]) {
       }
       assert.equal(OptimalTime(),10000+7000*(count-1));
       assert.equal(pbTime,OptimalTime());
+      assert.equal(SessionOptimal(),OptimalTime());
     }
     for(const [,track,list] of records) {
       const raw=list.split(",").map(Number);
@@ -193,6 +211,7 @@ for (const game of ["MP4","TURBO"]) {
       assert.deepEqual(pbTimesRec.map(r=>r.time),raw);
       const expected=raw.slice(0,width).reduce((sum,x,j)=>sum+x+(n===1?0:2*Math.min(raw[width+j],raw[2*width+j])),0);
       assert.equal(OptimalTime(),expected,track);
+      assert.equal(SessionOptimal(),expected,track);
       if(n===3) {
         const sum=a=>a.reduce((acc,t)=>acc+t,0);
         assert.equal(LapOptimal(false)+2*LapOptimal(true),expected,track);
@@ -200,6 +219,89 @@ for (const game of ["MP4","TURBO"]) {
         assert.equal(LapSum(runningBest,0,width),Math.min(sum(raw.slice(width,2*width)),sum(raw.slice(2*width))));
       }
     }
+    // Single-lap sessions: minimum uses only completed attempts; median excludes
+    // incomplete, duplicate CP polls and a malformed final checkpoint count.
+    map.MapInfo.NameForUi="session-solo";map.TMObjective_IsLapRace=false;
+    function begin(name, laps=1) {
+      if(name!==undefined)map.MapInfo.NameForUi=name;
+      map.TMObjective_IsLapRace=laps>1;map.TMObjective_NbLaps=laps;
+      player.RaceState=1;player.RaceStartTime+=100000;
+      player.CurrentNbLaps=0;player.CurRace.Checkpoints=[];
+      player.CurCheckpointRaceTime=-1;player.CurRace.Time=0;
+      player.LapStartTime=player.RaceStartTime;Update(0);
+    }
+    function attempt(sectors, finish=true, width=sectors.length) {
+      let total=0;
+      for(let j=0;j<sectors.length;j++){
+        total+=sectors[j];player.CurRace.Checkpoints.push(total);
+        player.CurCheckpointRaceTime=total;
+        player.CurCheckpointLapTime=total+player.RaceStartTime-player.LapStartTime;
+        if((j+1)%width===0){
+          player.CurrentNbLaps++;
+          player.LapStartTime=player.RaceStartTime+total;
+        }
+        if(finish && j===sectors.length-1){player.RaceState=2;player.CurRace.Time=total;}
+        Update(0);Update(0);
+      }
+    }
+    begin("session-solo");attempt([100,250,300]);
+    assert.equal(SessionOptimal(),650);assert.equal(SessionTypicalLoss(1),-1);
+    begin();attempt([90,200,330]);assert.equal(SessionOptimal(),590);
+    begin();attempt([1,1],false);assert.equal(SessionOptimal(),590);
+    begin();attempt([90,240,330]);assert.equal(SessionOptimal(),590);
+    assert.equal(SessionTypicalLoss(0),0); // duplicate times are real samples
+    assert.equal(SessionTypicalLoss(1),40);
+    assert.equal(SessionTypicalLoss(2),30);
+    assert.equal(sessionCount[1],3); // partial/duplicate frame ignored
+    begin();attempt([1,1]); // malformed finish against known three-CP layout
+    assert.equal(SessionOptimal(),590); // previously verified session layout still valid
+    assert.equal(sessionCount[1],3);assert.equal(sessionBest[0],90);
+    begin();attempt([100,200,350]); // correct finish after malformed checkpoint count
+    assert.equal(sessionCount[1],4);assert.equal(SessionOptimal(),590);
+    begin();
+    // A true duplicate native CP entry is different from repeatedly polling the
+    // same CP; it corrupts alignment and the new session sample is rejected.
+    player.CurRace.Checkpoints=[100,100,200,300];
+    player.CurCheckpointRaceTime=300;player.CurRace.Time=300;player.RaceState=2;
+    Update(0);Update(0);
+    assert.equal(sessionCount[1],4);assert(sessionAttemptInvalid);
+    for(let j=0;j<11;j++){
+      // Directly feed valid completed laps after restoring known map dimensions.
+      numCps=3; currLapTimesRec=[Record(1,100,0,0),Record(2,500+j,0,0),Record(3,400,0,0)];
+      assert(RecordSessionLap(0,3));
+    }
+    assert.equal(sessionCount[1],9);assert.equal(SessionTypicalLoss(1),306);
+    assert.equal(SessionOptimal(),590);
+    const before=JSON.stringify(sessionBest);
+    currLapTimesRec=[Record(1,1,0,0),Record(1,1,0,0),Record(3,1,0,0)];
+    assert(!RecordSessionLap(0,3));assert.equal(JSON.stringify(sessionBest),before);
+    // Standing and hot never mix; pooling may fill all hot positions based on
+    // one completed hot lap, even before a full race is finished.
+    begin("session-laps",3);attempt([100,100,70,90,5],false,2);
+    assert.equal(lapWidth,2);assert.equal(SessionOptimal(),520);
+    assert.deepEqual(sessionBest,[100,100,70,90]);
+    multiLapOverride=false;assert.equal(SessionOptimal(),0);
+    multiLapOverride=true;
+    begin(undefined,3);attempt([90,110,80,80,60,100],true,2);
+    assert.equal(SessionOptimal(),190+2*(60+80));
+    assert.equal(SessionTypicalLoss(0),-1); // two standing samples only
+    assert.equal(SessionTypicalLoss(2),10); // hot median 70 vs best 60
+    assert.equal(SessionTypicalLoss(3),10); // hot median 90 vs best 80
+    assert.deepEqual(sessionHotCount,[3,3]);
+    multiLapOverride=false;
+    assert.equal(SessionOptimal(),190+150+160);
+    assert.equal(SessionTypicalLoss(2),-1);
+    multiLapOverride=true;
+    // A raw lap crossing without the native lap-completion flag must not
+    // count early; wait until its flag arrives on a later frame.
+    begin("session-delayed",3);
+    player.CurRace.Checkpoints=[100,200];player.CurCheckpointRaceTime=200;
+    player.LapStartTime=player.RaceStartTime+200;player.CurCheckpointLapTime=0;
+    Update(0);assert.equal(sessionBest.length,0);
+    player.CurrentNbLaps=1;Update(0);assert.deepEqual(sessionBest,[100,100]);
+    begin(undefined,4); // same UID but different lap count
+    assert.equal(SessionOptimal(),0);assert.equal(SessionTypicalLoss(2),-1);
+    ResetCommon();assert.equal(SessionOptimal(),0);
   `);
   console.log(game,"passed");
 }
