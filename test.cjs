@@ -28,7 +28,7 @@ for (const game of ["MP4","TURBO"]) {
   // Run the race functions with mocked Openplanet objects. Translate the small
   // AngelScript subset used here, including integer division and handle arrays.
   let src = main.slice(main.indexOf("void ResetRace"),main.indexOf("CTrackManiaRaceNew @GetPlayground")) +
-    read("Laps.as").split("void WriteLap")[0] + read("Session.as") + read("Race.as") + stm.slice(stm.indexOf("void UpdateSTM"),stm.indexOf("STMRecord @[] STMRecords"));
+    read("Laps.as").split("void WriteLap")[0] + read("Session.as") + read("CarSessions.as") + read("Race.as") + stm.slice(stm.indexOf("void UpdateSTM"),stm.indexOf("STMRecord @[] STMRecords"));
   const laps=read("Laps.as");
   // Exercise the real scroll offset and row accumulation with a clipped table.
   src+="\nvoid ScrollTest(int offset, const Record@[] &in reference) {\n"+
@@ -39,18 +39,35 @@ for (const game of ["MP4","TURBO"]) {
 
   src+=laps.slice(laps.indexOf("int LapOptimal")).replaceAll("const string &in ","")
     .replaceAll("UI::","UI.").replaceAll("Time::Format","String").replace("bool running","running");
-  src=src.replace(/Record@\[\] (\w+);/g,"let $1=[];")
+  // Apply app-specific conditional compilation before translating the subset.
+  const levels=[]; let active=true;
+  src=src.split("\n").filter(line=>{
+    const m=line.match(/^#if (MP4|TURBO)$/);
+    if(m){levels.push({parent:active,match:m[1]===game});active=active&&m[1]===game;return false;}
+    if(line==="#else"){const top=levels[levels.length-1];active=top.parent&&!top.match;return false;}
+    if(line==="#endif"){active=levels.pop().parent;return false;}
+    return active;
+  }).join("\n");
+  src=src.replace(/class CarSession \{[\s\S]*?\}/, "class CarSession { scope=''; width=0; }")
+    .replace("CarSession@[] carSessions;","let carSessions=[];")
+    .replace("CarSession@ found = null;","let found=null;")
+    .replaceAll("@found","found").replace("found = CarSession()","found = new CarSession()")
+    .replace(/Record@\[\] (\w+) = (\w+);/g,"let $1=$2.slice();")
+    .replace(/(found\.\w+) = (session\w+);/g,(_m,k,v)=>k+" = "+(v==="sessionWidth"?v:v+".slice()")+";")
+    .replace(/(session\w+) = (f\.\w+);/g,(_m,k,v)=>k+" = "+(k==="sessionWidth"?v:v+".slice()")+";")
+    .replace(/Record@\[\] (\w+);/g,"let $1=[];")
     .replace(/int\[\] (\w+);/g,"let $1=[];")
     .replace(/(?:const )?(?:Record@|int)\[\] &in(?:out)? /g,"")
     .replaceAll("best.Resize(0)", "best.length=0")
     .replace(/(\w+)\.Resize\(([^;]+)\);/g,"resize($1,$2);")
     .replace(/(\w+Reference) = (\w+Best);/g, "$1 = $2.slice();")
     .replace(/#if MP4\n([\s\S]*?)#else\n([\s\S]*?)#endif/g,game==="MP4"?"$1":"$2")
+    .replace(/#if MP4\n([\s\S]*?)#endif/g,game==="MP4"?"$1":"")
     .replace(/#if TURBO\n([\s\S]*?)#endif/g,game==="TURBO"?"$1":"")
     .replace(/^(void|int|bool) (\w+)\(([^)]*)\) \{/gm,(_,t,n,args)=>"function "+n+"("+args.replace(/(Record@|int|float|bool) /g,"")+") {")
     .replace(/\b(int|uint|auto|bool|string|Record) (\w+) =/g,"let $2 =")
     .replace("Record sample(","let sample = Record(").replaceAll(" = {};"," = [];")
-    .replaceAll(".Length",".length").replaceAll(".InsertLast(",".push(")
+    .replaceAll(".Length",".length").replaceAll(".StartsWith(", ".startsWith(").replaceAll(".EndsWith(", ".endsWith(").replaceAll(".InsertLast(",".push(")
     .replaceAll(" !is null"," != null").replaceAll(" is null"," == null")
     .replaceAll("Math::Min","Math.min").replaceAll("Math::Max","Math.max")
     .replaceAll("currCP / lapWidth","Math.floor(currCP / lapWidth)")
@@ -68,19 +85,22 @@ for (const game of ["MP4","TURBO"]) {
   let currTimesRec=[],currLapTimesRec=[],lastLapTimesRec=[],bestTimesRec=[],storedBests=[],pbTimesRec=[];
   let isFinished,lastCpTime,currentLap,currCP,finishRaceTime,activeLapStart,waitForCarReset,resetData,pbTime,numCps,lapWidth,hasFinishedMap,jsonData,currentMap="",jsonFile,numLaps=0,isMultiLap,playerStartTime;
   let saveWhenCompleted=true,multiLapOverride=true,STMRecordIndex=-1,STMRecords=records;
+  let currentCarScope="",currentCarWritable=false,currentCarStrict=false,resolvedCarStrict=false,desiredScope=game==="MP4"?"vanilla-stadiumcar":"turbo",desiredStrict=false,finishMatches=true,blockedScopeMap="",blockedScopeStart=-1,desiredFinishScope="";
+  const ResolveCarScope=()=>{resolvedCarStrict=desiredStrict;return desiredScope},FinishModelMatches=()=>finishMatches,VerifiedFinishScope=()=>desiredFinishScope,RememberRaceGhost=()=>{};
+  const DataCarScope=s=>s!==""&&s!=="deferred"&&s!=="ignored",WritableCarScope=s=>DataCarScope(s)&&!s.startsWith("legacy-");
   const map={TMObjective_IsLapRace:true,TMObjective_NbLaps:3,MapInfo:{NameForUi:"005",AuthorNickName:"Nadeo"}};
   const player={RaceState:1,RaceStartTime:100,LapStartTime:100,CurRace:{Checkpoints:[],Time:0},CurLap:{Checkpoints:[]},CurCheckpointRaceTime:-1,CurrentNbLaps:0};
   player.ScriptAPI=player;
   let playground=null; const GetPlayground=()=>playground;
-  const GetApp=()=>({Challenge:map,RootMap:map,PlaygroundScript:null}),GetMapId=()=>map.MapInfo.NameForUi,GetPlayer=()=>player,GetPlayerSpeed=()=>200,IsPlayerReady=()=>player.RaceState===1;
+  const GetApp=()=>({Challenge:map,RootMap:map,PlaygroundScript:null}),GetMapId=()=>map.MapInfo.NameForUi,GetPlayer=()=>player,GetPlayerSpeed=()=>200,GetPlayerStartTime=()=>player.RaceStartTime,IsPlayerReady=()=>player.RaceState===1;
   const speedTracker={Reset(){},CheckpointReset(){},TryAddTime(){},GetAverage(){return 170}};
   const ReadLap=()=>{};
   const saves=new Map();
   const LoadFile=()=>{
-    const file=saves.get(currentMap+":"+numLaps);
+    const file=saves.get(currentMap+":"+numLaps+":"+currentCarScope);
     if(!file)return;
     ({pbTime,pbTimesRec,storedBests,lapWidth,numCps,hasFinishedMap}=JSON.parse(file));
-  },SaveFile=()=>saves.set(currentMap+":"+numLaps,JSON.stringify({pbTime,pbTimesRec,storedBests,lapWidth,numCps,hasFinishedMap}));
+  },SaveFile=()=>currentCarWritable && saves.set(currentMap+":"+numLaps+":"+currentCarScope,JSON.stringify({pbTime,pbTimesRec,storedBests,lapWidth,numCps,hasFinishedMap}));
   const BoolToInt=Number, SetMinWidth=()=>{};
   let cells=[];
   const UI={TableNextColumn(){cells.push(null)},Text(t){cells[cells.length-1]=t}};
@@ -302,6 +322,56 @@ for (const game of ["MP4","TURBO"]) {
     begin(undefined,4); // same UID but different lap count
     assert.equal(SessionOptimal(),0);assert.equal(SessionTypicalLoss(2),-1);
     ResetCommon();assert.equal(SessionOptimal(),0);
+    if(game==="MP4"){
+      begin("car-scope");attempt([100,200,300]);assert.equal(pbTime,600);
+      const vanillaFile=saves.get("car-scope:1:vanilla-stadiumcar");
+            // A mid-run identity change with checkpoints present invalidates that attempt.
+      begin();attempt([30,40],false);
+      desiredScope="alternate-canyoncar";desiredStrict=true;
+      Update(0);assert.equal(currentMap,"");assert.equal(currCP,0);
+      Update(0);assert.equal(currentMap,"");assert.equal(currCP,0);
+      begin();attempt([40,40,40]);assert.equal(pbTime,120);
+      assert.equal(SessionOptimal(),120);
+      const alternateFile=saves.get("car-scope:1:alternate-canyoncar");
+      assert(vanillaFile&&alternateFile);assert.equal(saves.get("car-scope:1:vanilla-stadiumcar"),vanillaFile);
+      // A mismatched ghost is never saved to the chosen car's file.
+      finishMatches=false;begin();attempt([1,1,1]);
+      assert.equal(saves.get("car-scope:1:alternate-canyoncar"),alternateFile);
+      finishMatches=true;
+      desiredScope="";desiredStrict=false;begin();attempt([1,1,1]);
+      assert.equal(currentMap,"");assert.equal(currCP,0);assert.equal(SessionOptimal(),0);
+      desiredScope="vanilla-stadiumcar";begin();assert.equal(pbTime,600);
+      // Legacy mode isn't writable; a quick alternate race can't modify it.
+      desiredScope="legacy-stadiumcar";begin();attempt([1,1,1]);
+      assert(!saves.has("car-scope:1:legacy-stadiumcar"));
+      desiredScope="vanilla-stadiumcar";begin();assert.equal(pbTime,600);
+
+      // Actual live Envimix probe: map+mode say Stadium, previous ghost Rally.
+      // During an uncertain attempt no bucket is loaded or written. A matching
+      // current finish ghost selects the actual car, and only that car.
+      desiredScope="deferred";desiredStrict=true;desiredFinishScope="";begin("deferred-scope");
+      attempt([100,90,80]);assert.equal(currentCarScope,"deferred");
+      assert.equal(SessionOptimal(),0);assert.equal(pbTime,0);
+      assert(!saves.has("deferred-scope:1:deferred"));
+      // Finish ghost arrives after the finished race state.
+      desiredFinishScope="alternate-rallycar";Update(0);
+      assert.equal(currentCarScope,"alternate-rallycar");
+      assert.equal(pbTime,270);assert.equal(SessionOptimal(),270);
+      const rally=saves.get("deferred-scope:1:alternate-rallycar");assert(rally);
+      assert(!saves.has("deferred-scope:1:vanilla-stadiumcar"));
+      // Next attempt is unknown again until same-current ghost proof.
+      desiredFinishScope="vanilla-stadiumcar";begin();attempt([220,250,260]);
+      assert.equal(pbTime,730);assert.equal(SessionOptimal(),730);
+      assert.equal(saves.get("deferred-scope:1:alternate-rallycar"),rally);
+      // Return to Rally with a faster finish; retain Rally's own session best.
+      desiredFinishScope="alternate-rallycar";begin();attempt([200,40,100]);
+      assert.equal(pbTime,270);assert.equal(SessionOptimal(),220);
+      assert.deepEqual(sessionBest,[100,40,80]);
+      const rallyUpdated=saves.get("deferred-scope:1:alternate-rallycar");
+      desiredFinishScope="ignored";begin();attempt([1,1,1]);
+      assert.equal(saves.get("deferred-scope:1:alternate-rallycar"),rallyUpdated);
+      assert.equal(currentCarScope,"deferred");
+    }
   `);
   console.log(game,"passed");
 }

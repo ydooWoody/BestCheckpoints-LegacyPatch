@@ -84,6 +84,45 @@ void RefreshLap() {
     MergeSplit(currTimesRec[i], currTimesRec[lapWidth + i % lapWidth]);
 }
 
+bool PromoteDeferredCar(int stamp) {
+  string verified = VerifiedFinishScope(stamp);
+  if (verified == "") return false; // recorded ghost can arrive a frame later
+  if (verified == "ignored") {
+    ResetRace();
+    resetData = true;
+    isFinished = true;
+    return false;
+  }
+  Record@[] raw = currLapTimesRec;
+  Record@[] live = currTimesRec;
+  int pendingCount = currCP;
+  ResetCommon();
+  currentCarScope = verified;
+  currentCarWritable = WritableCarScope(verified);
+  jsonFile = "";
+  LoadFile();
+  if (hasFinishedMap && numCps != pendingCount) {
+    // Never merge changed checkpoint layouts into an existing bucket.
+    resetData = true;
+    isFinished = true;
+    return false;
+  }
+  if (isMultiLap && lapWidth > 0) {
+    ReadLap("openingBest", openingBest);
+    ReadLap("runningBest", runningBest);
+    SeedLapBests();
+    ResetLapReferences();
+  }
+  BuildBestView();
+  RestoreCarSession();
+  currLapTimesRec = raw;
+  currTimesRec = live;
+  currCP = pendingCount;
+  lastCpTime = stamp;
+  resetData = waitForCarReset = false;
+  return true;
+}
+
 void Update(float dt) {
   string uid = GetMapId();
 #if MP4
@@ -99,10 +138,35 @@ void Update(float dt) {
   if (pg !is null && map !is null && int(pg.LapCount) > 1 && int(pg.LapCount) < 10000)
     laps = int(pg.LapCount);
 
-  if (uid != currentMap || laps != numLaps) {
-    UpdateSaveBestData();
+  string scope = ResolveCarScope();
+#if MP4
+  // A car or history-mode change during a run must not re-read the already
+  // crossed native checkpoints under a different bucket. Wait for a restart.
+  int scopeStart = GetPlayerStartTime();
+  auto scopePlayer = GetPlayer();
+  if (scope == "deferred" && uid == currentMap && isFinished && scopeStart == playerStartTime && scopePlayer !is null && scopePlayer.RaceState == CTrackManiaPlayer::ERaceState::Finished) scope = currentCarScope;
+  if (uid != "" && uid == currentMap && scope != currentCarScope &&
+      playerStartTime >= 0 && scopeStart == playerStartTime && !isFinished) {
+    blockedScopeMap = uid;
+    blockedScopeStart = scopeStart;
+  }
+  if (blockedScopeMap == uid && blockedScopeStart == scopeStart) scope = "";
+  else {
+    blockedScopeMap = "";
+    blockedScopeStart = -1;
+  }
+#endif
+  if (scope == "") uid = "";
+  if (uid != currentMap || laps != numLaps || scope != currentCarScope || resolvedCarStrict != currentCarStrict) {
+    // Never save a partial attempt across an identity change on the same map.
+    if (scope == currentCarScope && resolvedCarStrict == currentCarStrict) UpdateSaveBestData();
+    if (uid == currentMap && laps == numLaps) CacheCarSession();
+    else ClearCarSessions();
     ResetCommon();
     currentMap = uid;
+    currentCarScope = scope;
+    currentCarStrict = resolvedCarStrict;
+    currentCarWritable = WritableCarScope(scope);
     jsonFile = "";
     numLaps = laps;
     isMultiLap = laps > 1;
@@ -115,6 +179,7 @@ void Update(float dt) {
     }
     if (isMultiLap && lapWidth > 0) numCps = lapWidth * numLaps;
     BuildBestView();
+    RestoreCarSession();
 #if TURBO
     STMRecordIndex = -1;
 #endif
@@ -143,6 +208,7 @@ void Update(float dt) {
     ResetRace();
     resetData = waitForCarReset = false;
     playerStartTime = start;
+    RememberRaceGhost();
   }
   if (isFinished || resetData) return;
 
@@ -194,6 +260,24 @@ void Update(float dt) {
   bool validSessionFinish = !finished || expectedSessionCPs == 0 || expectedSessionCPs == currCP;
   if (finished) {
     if (stamp <= 0 || stamp != lastCpTime || currCP % numLaps != 0) return;
+    if (currentCarScope == "deferred") {
+      if (!PromoteDeferredCar(stamp)) return;
+    } else if (!FinishModelMatches(currentCarScope, stamp)) {
+      // A conflicting completed ghost means this attempt cannot contribute.
+      // Reload the existing bucket; do not commit any candidate splits.
+      ResetCommon();
+      LoadFile();
+      if (isMultiLap && lapWidth > 0) {
+        ReadLap("openingBest", openingBest);
+        ReadLap("runningBest", runningBest);
+        SeedLapBests();
+        ResetLapReferences();
+      }
+      BuildBestView();
+      resetData = true;
+      isFinished = true;
+      return;
+    }
     if (lapWidth > 0 && hasFinishedMap && currCP != lapWidth * numLaps) return;
     if (isMultiLap) SetLapWidth(currCP / numLaps);
     numCps = currCP;
@@ -203,7 +287,8 @@ void Update(float dt) {
   if (before != currCP || finished || (lapWidth > 0 && lastLapTimesRec.Length == 0))
     RefreshLap();
   int previousCount = processedLaps;
-  TrackLaps();
+  if (currentCarStrict && !finished) return;
+  if (currentCarWritable) TrackLaps();
   int confirmedLaps = isFinished ? numLaps : Math::Max(0, Math::Min(numLaps, int(player.CurrentNbLaps)));
   // When the native checkpoint list is available, reject an inconsistent
   // cumulative sequence before sampling a completed lap. A missing list is

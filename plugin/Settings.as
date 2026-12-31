@@ -16,6 +16,14 @@ string fontFace = "";
 [Setting category="Display Settings" name="Font size" min=8 max=48 description="To avoid a memory issue with loading a large number of fonts, you must reload the plugin for font changes to be applied."]
 int fontSize = 16;
 
+#if MP4
+[Setting category="Data" name="Track alternate cars" description="Keep recognized Envimix car records separate. Off by default; unknown cars are always ignored."]
+bool trackAlternateCars = false;
+
+[Setting category="Data" name="View legacy records (read-only)" description="Show original map-only history for the vanilla car. These records may contain Envimix times. They are never changed or imported automatically."]
+bool legacyHistoryView = false;
+#endif
+
 // ---------------- GENERAL SETTINGS ------------
 
 [Setting category="Options" name="Enable logging" description="Write diagnostic messages to the Openplanet log."]

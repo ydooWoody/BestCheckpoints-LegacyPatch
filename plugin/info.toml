@@ -2,5 +2,5 @@
 name = "Best Checkpoints - Legacy Patch"
 author = "MostlyADuck (original), ydooWoody (Legacy Patch)"
 category = "Race"
-version = "1.9.0"
-description = "Compare opening laps, hot laps and full races on TM2 and Turbo."
+version = "1.10.0"
+description = "Separate car records and compare opening laps, hot laps and full races on TM2 and Turbo."

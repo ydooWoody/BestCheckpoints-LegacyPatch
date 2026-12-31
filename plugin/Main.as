@@ -168,7 +168,7 @@ void UpdatePersonalBestTimes() {
 }
 
 void UpdateSaveBestData() {
-  if (currLapTimesRec.Length == 0 || (saveWhenCompleted && !isFinished)) return;
+  if (!currentCarWritable || (currentCarStrict && !isFinished) || currLapTimesRec.Length == 0 || (saveWhenCompleted && !isFinished)) return;
   for (uint i = 0; i < currLapTimesRec.Length; i++) {
     auto r = currLapTimesRec[i];
     CreateOrUpdateBestTime(int(i + 1), r.time, r.speed, r.speedAverage);
@@ -296,7 +296,7 @@ int CalculateEstimatedTime() {
 
 // file io
 void LoadFile() {
-  if (currentMap == "") {
+  if (currentMap == "" || !DataCarScope(currentCarScope)) {
     return;
   }
 
@@ -307,7 +307,18 @@ void LoadFile() {
     DebugText("Created folder: " + folder);
   }
 
-  jsonFile = folder + '/' + currentMap + (isMultiLap ? '.laps-' + numLaps : '') + '.json';
+  string key = currentMap + (isMultiLap ? '.laps-' + numLaps : '');
+#if MP4
+  if (!currentCarScope.StartsWith("legacy-")) {
+    string carFolder = folder + "/CarScoped";
+    if (!IO::FolderExists(carFolder)) IO::CreateFolder(carFolder);
+    jsonFile = carFolder + "/" + key + "." + currentCarScope + ".json";
+  } else {
+    jsonFile = folder + "/" + key + ".json";
+  }
+#else
+  jsonFile = folder + "/" + key + ".json";
+#endif
 
   firstLoad = !IO::FileExists(jsonFile);
 
@@ -329,6 +340,16 @@ void LoadFile() {
     jsonData = Json::FromFile(jsonFile);
   }
 
+#if MP4
+  if (!currentCarScope.StartsWith("legacy-") &&
+      (!jsonData.HasKey("vehicleScope") || string(jsonData["vehicleScope"]) != currentCarScope)) {
+    // Don't trust or overwrite a file placed in the wrong bucket.
+    currentCarWritable = false;
+    jsonData = Json::Object();
+    warn("Best CP: ignored mismatched car history.");
+    return;
+  }
+#endif
   if (jsonData.HasKey("version") && jsonData.HasKey("size")) {
     string version = jsonData["version"];
     float versionFloat = Text::ParseFloat(version);
@@ -408,13 +429,16 @@ void SaveFile() {
     return;
   }
 
-  if (saveData == false) {
+  if (!currentCarWritable || saveData == false) {
     return;
   }
 
   jsonData = Json::Object();
 
   jsonData["version"] = jsonVersion;
+#if MP4
+  jsonData["vehicleScope"] = currentCarScope;
+#endif
 
   jsonData["lapWidth"] = lapWidth;
   if (isMultiLap) {
@@ -467,9 +491,10 @@ void OnSettingsChanged() {
     DebugText("saved data reset");
     resetMapData = false;
 
-    ResetCommon();
-
-    SaveFile();
+    if (currentCarWritable) {
+      ResetCommon();
+      SaveFile();
+    }
   }
 
   // Display and position edits do not change any split records.
@@ -482,7 +507,7 @@ void OnSettingsChanged() {
 
 // modified https://github.com/Phlarx/tm-ultimate-medals
 void Render() {
-  if (!windowVisible || currentMap == "") return;
+  if (!windowVisible || currentMap == "" || !DataCarScope(currentCarScope)) return;
   float scale = UI::GetScale();
   if (scale <= 0) return;
 #if TURBO
@@ -620,6 +645,11 @@ void Render() {
     }
 
     UI::Begin("Best Cp", windowFlags);
+#if MP4
+    if (currentCarScope.StartsWith("alternate-")) UI::Text("Car: " + currentCarScope.SubStr(10));
+    if (currentCarScope.StartsWith("legacy-")) UI::Text("Legacy history (read-only)");
+    else if (!currentCarWritable) UI::Text("Car history unavailable (read-only)");
+#endif
 
     if (autoFit && !lockPosition && !UI::IsOverlayShown()) {
       vec2 pos = UI::GetWindowPos();

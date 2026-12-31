@@ -1,3 +1,9 @@
+## 1.10.0
+
+- MP4 checkpoint and PB history is scoped to recognized car models; Envimix cannot overwrite vanilla records. Alternate cars are optional, unknown model contexts are ignored.
+- Legacy map-only files remain untouched and can be viewed read-only through Data settings.
+- Turbo keeps the same storage and behavior.
+
 # Best Checkpoints - Legacy Patch 1.9.0
 
 - Optional session Optimal uses only completed laps from the current map visit and respects the existing hot-lap pooling setting.

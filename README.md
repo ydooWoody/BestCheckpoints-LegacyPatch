@@ -32,3 +32,10 @@ Run node test.cjs with Node 18 or newer, then run Build.ps1 with Windows PowerSh
 ## Data credits
 
 The original split table is from Best Checkpoints. Seven missing finish sectors were calculated from slopReplay replay totals. The 009 sequence was recovered from the cumulative checkpoint times in HuntingStats.
+
+## Vehicle-specific records (MP4)
+
+- By default, track the native environment car only. Unknown or conflicting model identities are ignored.
+- Enable **Track alternate cars** in Data to record recognized Envimix car models separately. Their checkpoint, PB, lap and completed-session data never share a storage bucket with the vanilla car. The native playground-client car ID is used for live tracking. Contexts without trustworthy live identity can only contribute after a fresh matching finish ghost; uncertain or unknown attempts never enter a vanilla bucket.
+- Existing map-only files stay exactly where they are. Since previous releases did not record the car model, these cannot be safely attributed to any car. Enable **View legacy records (read-only)** to see those original comparisons for the vanilla car without rewriting or automatically importing anything. Switch it off for clean vehicle-specific tracking.
+- Turbo continues using its existing map records; no migration is required.
